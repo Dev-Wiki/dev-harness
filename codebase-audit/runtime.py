@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
 from typing import Any, Mapping, NamedTuple, Sequence
 
@@ -241,6 +242,7 @@ def create_audit_snapshot(
     relative_docs_root = canonical_docs_root.relative_to(root).as_posix()
     snapshot: dict[str, Any] = {
         "version": SCHEMA_VERSION,
+        "captured_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "repo_root": str(root),
         "base_sha": _git(root, "rev-parse", "HEAD").decode().strip(),
         "branch": _git(root, "rev-parse", "--abbrev-ref", "HEAD").decode().strip(),
@@ -725,6 +727,9 @@ class AuditStateStore:
         result: dict[str, Any] = {
             "RunId": state["RunId"],
             "Status": state["Status"],
+            "BaseSha": state["AuditSnapshot"]["base_sha"],
+            "SnapshotCapturedAt": state["AuditSnapshot"].get("captured_at"),
+            "Scope": state["AuditSnapshot"]["scope"],
             "NeedsReverification": state["NeedsReverification"],
             "Revision": state["Revision"],
             "TaskCounts": dict(sorted(task_counts.items())),

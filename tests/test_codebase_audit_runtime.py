@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta
 from unittest.mock import patch
 from pathlib import Path
 
@@ -108,6 +109,10 @@ class AuditSnapshotTests(GitRepoCase):
         self.assertEqual(snapshot["docs_root"], "docs")
         self.assertEqual(snapshot["audit_output_root"], "docs/audit")
         self.assertEqual(len(snapshot["snapshot_fingerprint"]), 64)
+        self.assertEqual(datetime.fromisoformat(snapshot["captured_at"]).utcoffset(), timedelta(0))
+        legacy = dict(snapshot)
+        del legacy["captured_at"]
+        self.assertEqual(self.runtime.compute_snapshot_fingerprint(legacy), snapshot["snapshot_fingerprint"])
 
     def test_audit_docs_output_is_not_business_drift(self) -> None:
         store = self.init_store()
@@ -414,6 +419,24 @@ class OutputAndFindingContractTests(GitRepoCase):
 
 
 class BatchAndRenderingTests(GitRepoCase):
+    def test_status_and_registry_report_original_capture_time_or_unknown(self):
+        store = self.init_store()
+        store.batch(self.document_batch(), "ctx-1")
+        captured = store.load()["AuditSnapshot"]["captured_at"]
+        for expected in (captured, None):
+            if expected is None:
+                state = store.load()
+                del state["AuditSnapshot"]["captured_at"]
+                store.path.write_text(json.dumps(state), encoding="utf-8")
+            summary = store.status()
+            self.assertEqual(summary["SnapshotCapturedAt"], expected)
+            self.assertEqual(summary["BaseSha"], self.git("rev-parse", "HEAD"))
+            self.assertEqual(summary["Scope"], ["whole-repository"])
+            store.render_output("ctx-1")
+            registry = (self.repo / "docs/audit/Findings.md").read_text()
+            self.assertIn(expected or "未记录", registry)
+            self.assertIn(summary["BaseSha"], registry)
+
     def document_batch(self):
         return {
             "document": {"output_language": "zh-CN", "context": ["README.md:1"],

@@ -140,10 +140,10 @@ Prefer one commit per independently verifiable task. A commit failure does not c
 
 ### 4.7 Continue or close the milestone
 
-After committing, the executor rereads the Dashboard, selects the next unblocked task according to the user's instruction or independent execution workflow, and repeats the development loop. Once every planned task in a milestone is complete, run fresh `harness:full` and available QA, summarize the milestone, and close its archive with:
+After finishing a task, reread the Dashboard and select the next unblocked task according to the user's instruction or independent execution workflow. At milestone closure, use §4.5 to compare acceptance obligations for the combined changes with valid evidence. Run outstanding checks and applicable QA. Record the reason when full verification is required and honor any project gate requiring a fresh release run. Archive the following items.
 
 - Completed, remaining, and blocked tasks.
-- Acceptance and full verification evidence.
+- Acceptance evidence, the basis for reuse, and any checks rerun.
 - Actual commit SHAs and any push / PR results produced under separate authorization.
 - Updated current-capability or other authoritative documents.
 - Remaining risks and manual verification items.
@@ -196,19 +196,19 @@ Prefer a separate Auto Fix Run for each confirmed defect so it can be verified, 
 
 Known bugs entering Auto Fix directly also require the documentation check, without first running a code-quality audit. `DocumentationCheck` binds to the current change fingerprint; a missing or stale check blocks successful completion and commit at runtime. See [Auto Fix capability-documentation checks](../auto-fix/SKILL.md#61-功能文档检查).
 
-Authorization `Mode` and verification `ValidationProfile` are independent. Use `fast` for small low-risk changes and `standard` for medium risk. Security, ABI, concurrency, persistence, permissions, signing, shared infrastructure, cross-repository production dependencies, or uncertain risk require `strict`. Assess the profile once after confirming the boundary and again after the final diff stabilizes; automatic changes may only raise it. Reuse evidence according to actual proof obligations. In `fast / standard`, final verification does not rerun expensive commands if the post-review diff hash is unchanged and obligations are covered.
+Authorization `Mode` and verification `ValidationProfile` are independent. Use `fast` for small low-risk changes and `standard` for medium risk. Security, ABI, concurrency, persistence, permissions, signing, shared infrastructure, cross-repository production dependencies, or uncertain risk require `strict`. Assess the profile once after confirming the boundary and again after the final diff stabilizes; automatic changes may only raise it. Reuse evidence according to actual proof obligations. In all profiles, final verification reuses valid evidence that covers the final inputs and outstanding obligations.
 
 `BLOCKED` or `NEEDS_CONTEXT` stops processing and must not be silently skipped. Each owner maintains its Docs, Commands, Planning, or Git Workflow handoff; detailed downstream state is not copied into the Audit report.
 
 ### 5.3 Combined verification, QA, and final reconciliation
 
-After all planned code changes are complete, run the confirmed `harness:full`. A single Auto Fix GREEN proves only the target repair; fresh `full` establishes that the combined changes still satisfy the project's complete verification requirements.
+After the repairs are combined, trace their common dependencies and interfaces. Reuse valid evidence covering the final inputs and run outstanding cross-module checks. Run the confirmed `harness:full` when requested by the user, required by an applicable project gate, or justified by an identified gap in focused coverage. Record which condition applies.
 
-After full verification, run QA / Dogfood as the environment permits. New QA issues normally enter Auto Fix as known bugs. Codebase Audit creates formal Findings only when long-term tracking and cross-module reconciliation are needed; other workflows must not invent `AUD-*` IDs.
+After the required checks, run QA / Dogfood as the environment permits. New QA issues normally enter Auto Fix as known bugs. Codebase Audit creates formal Findings only when long-term tracking and cross-module reconciliation are needed; other workflows must not invent `AUD-*` IDs.
 
 Code changes invalidate some evidence in the original Audit Snapshot. For long-running governance, create a fresh Audit Snapshot in the final worktree and let Codebase Audit reclassify the original Findings as `resolved / remaining / stale`. Only Codebase Audit updates Finding state.
 
-The final report contains at least the original Audit Run, Finding outcomes, Auto Fix state, actual commit SHAs, fresh `harness:full`, QA and manual items, final reconciliation results, and remaining blockers.
+The final report records the original Audit Run, Finding outcomes, Auto Fix state, actual commit SHAs if any, combined verification scope and evidence, QA and manual items, reconciliation results, and remaining blockers.
 
 ## 6. Runtime integration boundary
 

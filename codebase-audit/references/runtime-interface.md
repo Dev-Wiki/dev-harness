@@ -18,6 +18,7 @@ python <runtime> validate-outputs --repo <repo> --run-id <run> --input <paths.js
 
 - `batch` 输入包含 `tasks`、`findings`、`document` 中至少一个。数组非空、同类 ID 不重复；全部校验通过才写入一次 Revision。任一项无效时整批不落盘；漂移仍持久化 STALE。事务不包含长时间测试/源码读取，不跨 Task 开始时的门禁。
 - 新命令默认返回摘要。旧 `init/resume/status/checkpoint/upsert-finding/checkpoint-cross-module/complete` 加 `--summary`，避免每次把整份 state 灌回模型。
+- 只查询既有运行时使用 `status --summary`，省略 `--context-fingerprint`。返回的 `Scope`、`BaseSha`、`SnapshotCapturedAt` 说明这些计数属于哪个快照。旧运行的采集时间可能为空。结合该范围后续有证据的修复或重新打开记录回答当前问题。
 - `--input` 接受 UTF-8 JSON 文件（兼容 BOM），或默认 `-` 从 stdin 读取。输入文件放 Git 私有运行目录或临时目录，用补丁工具写一次、按任务增量更新；不要把 JSON 多次嵌套到 PowerShell/JavaScript 命令字符串中。
 - `validate-outputs` 输入为合法 JSON 数组，例如 `["Dashboard.md", "Report.md"]`，路径相对于 **audit 根**，不带 `docs/audit/` 前缀。一个进程校验整组，禁止每个路径起一个进程。`render-output` 已校验其全部输出，无需再逐个验证同一组路径。
 - 两个状态批次之间发生代码、Context 或 HEAD 变化时重新核验；不要重复使用旧 `<fp>` 来冒充 Context 重算。

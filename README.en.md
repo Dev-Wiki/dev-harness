@@ -120,7 +120,9 @@ Copying all eight skills is recommended. If copying individual skills, include t
 
 For upgrades, preserve your custom changes before replacing the corresponding skill folders, keep unrelated skills, and reload the host's skill list.
 
-Keep each skill's runtime scripts, templates, and references together. Context, Auto Fix, and Codebase Audit require Python 3 at runtime; Git workspace operations require Git. New release packages include standalone installation instructions in `README.md` and `README.en.md`. Earlier packages may have Chinese instructions only; these copy-install steps also apply to them. Source code and maintenance documentation are provided by the corresponding source archive.
+Keep each skill's runtime scripts, templates, and references together. Context, Planning, Auto Fix, and Codebase Audit require Python 3 at runtime; Git workspace operations require Git. New release packages include standalone installation instructions in `README.md` and `README.en.md`. Earlier packages may have Chinese instructions only; these copy-install steps also apply to them. Source code and maintenance documentation are provided by the corresponding source archive.
+
+In v1.13.0, Context collects evidence from the Git working tree and supports paged review of large inventories. From the source tree, run `python3 planning/check_plan.py <plan-directory>` to check task links, template fields, and readiness. The installed script is `dev-harness-planning/check_plan.py`. See the [changelog](CHANGELOG.en.md#v1130--2026-11-30).
 
 v1.12.1 clarifies that Auto Fix selects verification based on actual impact; strict validation does not automatically trigger a repository-wide regression. Projects define concrete commands and mandatory gates, while the Context template keeps brief defaults. This release also aligns Planning, Commands, and Runtime on command tables and task-declaration handoffs.
 

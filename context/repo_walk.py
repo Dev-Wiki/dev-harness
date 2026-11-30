@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import fnmatch
 import os
+import subprocess
 from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 from itertools import islice
 from pathlib import Path
 
@@ -51,16 +55,131 @@ def _skip_dir(name: str) -> bool:
     return name in SKIP_DIR_NAMES
 
 
-def iter_walk_files(repo_root: Path) -> Iterator[Path]:
-    """Yield files under repo_root, skipping heavy/irrelevant directories."""
+def _has_git_worktree(root: Path) -> bool:
+    for parent in (root, *root.parents):
+        marker = parent / ".git"
+        if marker.is_file() or (marker / "HEAD").is_file() or (marker / "config").is_file():
+            return True
+    return False
+
+
+@dataclass
+class SourceTree:
+    root: Path
+    files: frozenset[Path]
+    directories: frozenset[Path]
+    git: bool
+
+
+_tree: ContextVar[SourceTree | None] = ContextVar("context_source_tree", default=None)
+
+
+@contextmanager
+def use_source_tree(root: Path, files: list[Path]) -> Iterator[None]:
+    """Share one file inventory across the independent project profile detectors."""
+    directories = {root}
+    for path in files:
+        parent = path.parent
+        while parent not in directories:
+            directories.add(parent)
+            parent = parent.parent
+    state = _tree.set(SourceTree(root, frozenset(files), frozenset(directories), _has_git_worktree(root)))
+    try:
+        yield
+    finally:
+        _tree.reset(state)
+
+
+def source_exists(path: Path) -> bool:
+    tree = _tree.get()
+    if tree is None or not path.is_relative_to(tree.root):
+        return path.exists()
+    return path in tree.files or source_is_dir(path)
+
+
+def source_is_dir(path: Path) -> bool:
+    tree = _tree.get()
+    if tree is None or not path.is_relative_to(tree.root):
+        return path.is_dir()
+    if tree.git:
+        return path in tree.directories
+    # Non-Git profiles historically recognize even empty project directories.
+    return path.is_dir() and path.resolve().is_relative_to(tree.root) and not any(
+        _skip_dir(part) for part in path.relative_to(tree.root).parts
+    )
+
+
+def source_glob(root: Path, pattern: str) -> Iterator[Path]:
+    tree = _tree.get()
+    if tree is not None and root.is_relative_to(tree.root):
+        # The profile markers use non-recursive, root-relative glob patterns.
+        absolute_pattern = str(root / pattern)
+        return (path for path in sorted(tree.files) if path.match(absolute_pattern))
+    return root.glob(pattern)
+
+
+def _git_output(root: Path, *args: str) -> bytes:
+    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True,
+                            env={**os.environ, "LC_ALL": "C"}, check=False)
+    if result.returncode:
+        raise OSError(f"git {args[0]} failed: {os.fsdecode(result.stderr).strip()}")
+    return result.stdout
+
+
+def _indexed_submodules(root: Path) -> dict[str, dict[str, str | None]]:
+    submodules = {}
+    for entry in _git_output(root, "ls-files", "--stage", "-z", "--", ".").split(b"\0"):
+        if not entry.startswith(b"160000 "):
+            continue
+        metadata, raw = entry.split(b"\t", 1)
+        _, oid, stage = metadata.decode("ascii").split()
+        name = os.fsdecode(raw)
+        if stage != "0":
+            raise OSError(f"unmerged submodule entry: {name}")
+        directory = root / name
+        checkout = None
+        if not directory.is_symlink() and directory.resolve().is_relative_to(root) and (directory / ".git").exists():
+            if _git_output(directory, "rev-parse", "--show-prefix").rstrip(b"\n") != b"":
+                raise OSError(f"cannot identify submodule working tree: {name}")
+            checkout = _git_output(directory, "rev-parse", "--verify", "HEAD^{commit}").decode("ascii").strip()
+        submodules[name] = {"index_commit": oid, "checkout_commit": checkout}
+    return submodules
+
+
+def iter_candidate_files(repo_root: Path, submodules: dict[str, dict[str, str | None]] | None = None) -> Iterator[Path]:
+    """Use Git's working-tree membership (including untracked source) when available."""
     root = repo_root.resolve()
     if not root.is_dir():
         return
-    for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
+    if _has_git_worktree(root):
+        if submodules is not None:
+            submodules.update(_indexed_submodules(root))
+        names = _git_output(root, "ls-files", "--cached", "--others", "--exclude-standard", "--deduplicate", "-z", "--", ".")
+        for raw in names.split(b"\0"):
+            if raw and (submodules is None or os.fsdecode(raw) not in submodules):
+                yield root / os.fsdecode(raw)
+        return
+
+    def fail(error: OSError) -> None:
+        raise error
+
+    for dirpath, dirnames, filenames in os.walk(root, topdown=True, onerror=fail, followlinks=False):
         dirnames[:] = [d for d in dirnames if not _skip_dir(d)]
         base = Path(dirpath)
         for fname in filenames:
             yield base / fname
+
+
+def iter_walk_files(repo_root: Path) -> Iterator[Path]:
+    """Yield existing regular files, excluding targets outside the working tree."""
+    root = repo_root.resolve()
+    tree = _tree.get()
+    if tree is not None and root.is_relative_to(tree.root):
+        yield from sorted(path for path in tree.files if path.is_relative_to(root))
+        return
+    for path in iter_candidate_files(root):
+        if path.is_file() and path.resolve().is_relative_to(root):
+            yield path
 
 
 def iter_matching_files(repo_root: Path, *patterns: str) -> Iterator[Path]:

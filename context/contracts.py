@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from context.repo_walk import source_exists, source_is_dir
 from context.managed import (
     ManagedDocumentError,
     SECTION_SPECS,
@@ -70,14 +71,14 @@ def _valid_relative_file(repo_root: Path, relative: str) -> str | None:
         resolved.relative_to(root)
     except (FileNotFoundError, OSError, ValueError):
         return None
-    if not resolved.is_file():
+    if not resolved.is_file() or not source_exists(root / candidate):
         return None
     return resolved.relative_to(root).as_posix()
 
 
 def _existing_index_references(repo_root: Path) -> tuple[dict[str, str], set[str]]:
     agents_path = repo_root / "AGENTS.md"
-    if not agents_path.is_file():
+    if not source_exists(agents_path) or not agents_path.is_file():
         return {}, set()
     try:
         text, _ = decode_document(agents_path.read_bytes())
@@ -117,7 +118,7 @@ def _documentation_root(repo_root: Path, existing: dict[str, str]) -> tuple[str 
             directory.resolve().relative_to(repo_root.resolve())
         except ValueError:
             continue
-        if directory.is_dir():
+        if source_is_dir(directory):
             roots.append(name)
     if not roots:
         return "docs", False

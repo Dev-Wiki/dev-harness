@@ -45,7 +45,7 @@ def _release_readme(version: str) -> str:
 ## 使用
 
 在 AI 工具中按名称调用 Skill，具体流程见各目录的 `SKILL.md`。
-Context、Auto Fix 和 Codebase Audit 的运行脚本需要 Python 3，Git 工作区操作需要 Git。
+Context、Planning、Auto Fix 和 Codebase Audit 的运行脚本需要 Python 3，Git 工作区操作需要 Git。
 Python 脚本是 Skill 的运行资源，请与模板和参考资料一并保留。
 
 版本信息见 `VERSION`，版本变化见 `CHANGELOG.md` 或 `CHANGELOG.en.md`。
@@ -93,7 +93,7 @@ Use dev-harness-auto-fix in fix mode for this bug: <description>. Write the repo
 Use dev-harness-codebase-audit to audit this repository. Write all audit artifacts in English only.
 ```
 
-See each skill's `SKILL.md` for its contract. Context, Auto Fix, and Codebase Audit
+See each skill's `SKILL.md` for its contract. Context, Planning, Auto Fix, and Codebase Audit
 require Python 3 at runtime; Git workspace operations require Git. Keep the runtime
 scripts, templates, and references with their skill folders.
 

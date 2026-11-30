@@ -34,7 +34,7 @@
 
 打包、签名和发布链应标记为 `package/release-only` 或 CI-only，不能冒充本地 `full`。多平台、设备或构建变体应分别记录，并通过 Platform / Variant 唯一选择；设备依赖同时写入 `DeviceRequirement`。
 
-`dev-harness-context` 只维护自动识别的候选命令，`dev-harness-commands` 只维护人工确认区。候选命令不能直接作为成功验证证据；确认入口仍为 `Unknown` 或 `Missing` 时必须停止并补齐。
+`dev-harness-context` 只维护自动识别的候选命令，`dev-harness-commands` 只维护人工确认区。只执行本次所需且已确认的命令，缺口按用途记录。更改验证触发条件时，核对 HARNESS 与 AGENTS、贡献指南、专项规范的适用阶段，其他入口引用权威条款。暂停与续跑的逐项核对见[分段回归](../commands/references/long-regression.md)。
 
 ---
 

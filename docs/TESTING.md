@@ -24,7 +24,7 @@ python -m unittest discover -s tests -v
 - Auto Fix 功能文档门禁：缺失或过期的检查、虚构不适用、未修改的已更新声明、清单路径或 ID 不合法时拒绝成功收口；合法更新、无需更新和旧运行补验分别验证。见 `tests/test_auto_fix_documentation.py`。
 - Audit 解决证据：真实历史确认问题导入、新快照下通过验证、原确认依据保留、渲染与完成门禁、再次漂移失效。见 `tests/test_audit_resolution.py`。
 
-Planning 的文档与模板由 `tests/test_planning_contract.py` 契约测试 检查。修改其维护流程时，还应在临时仓库按 [Skill](../planning/SKILL.md) 正向演练“完成→重开→再次完成”、同名 dirty 文件内容变化，以及检查块对无重复、有重复、读取错误的退出结果；这些场景验证不由文本契约测试替代。
+Planning 的文档约定见 `tests/test_planning_contract.py`。只读检查器的行为回归见 [test_planning_check.py](../tests/test_planning_check.py)，覆盖空模板、真实待验项、任务链接、重复编号和就绪条件。变更归档或漂移规则时，还应在临时仓库按 [Planning](../planning/SKILL.md) 演练完成、重开、再次归档以及同名已有修改发生变化的情形。
 
 功能清单维护流程的行为验证使用独立临时项目：首次全量盘点，应用实际功能与行为变更后增量同步，再对同一实现连续执行两次全量复核。核对旧 ID 保留、新功能查重、数量准确、未实现候选未升级、证据类型真实和覆盖结论完整；覆盖受阻时不得覆盖上一轮完整盘点记录。它是 Agent 根据实现与证据执行的功能盘点流程，不是静态代码自动识别全部功能的 CLI。流程入口见 [功能清单维护](../dev-harness-docs/references/capability-maintenance.md)。
 

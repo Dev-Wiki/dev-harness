@@ -34,7 +34,7 @@ Use dev-harness-commands to define build / test / quick / bugfix / full commands
 
 Mark packaging, signing, and release chains as `package/release-only` or CI-only; they cannot stand in for local `full`. Record platforms, devices, and build variants separately and select uniquely through Platform / Variant. Record device dependencies in `DeviceRequirement` as well.
 
-`dev-harness-context` maintains only automatically detected candidate commands; `dev-harness-commands` maintains only the human-confirmed area. Candidates are not successful verification evidence. If a confirmed entry remains `Unknown` or `Missing`, stop and complete the contract.
+`dev-harness-context` maintains only automatically detected candidate commands; `dev-harness-commands` maintains only the human-confirmed area. Use confirmed commands needed for the task and report gaps per purpose. When changing a verification trigger, compare the applicable phase in HARNESS, AGENTS, contribution guides, and specialist rules. Link other entry points to the owning rule. See [resuming a long regression run](../commands/references/long-regression.en.md) for case-level reconciliation.
 
 ---
 

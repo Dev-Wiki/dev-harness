@@ -140,10 +140,10 @@ harness:quick / 相关 build
 
 ### 4.7 下一任务与里程碑收口
 
-提交后，执行方重新读取 Dashboard，按用户指定或独立执行工作流的选择结果处理下一个无阻塞任务，并重复开发闭环。一个里程碑的计划内任务全部完成后，再执行 fresh `harness:full` 和可用的 QA，汇总并收口里程碑归档：
+完成当前任务后，执行方重新读取 Dashboard，按用户指定或独立执行工作流的选择结果处理下一个无阻塞任务。里程碑收尾时，按 §4.5 对最终组合改动核对验收义务和有效证据，补做未覆盖的验证与适用的 QA。需要全量时记录触发条件，项目要求发布前重跑时执行该门禁。归档内容包括以下各项。
 
 - 已完成、剩余和阻塞任务；
-- 验收与完整验证证据；
+- 验收证据、复用依据和本次补跑的范围；
 - 实际提交 SHA，以及另行授权后产生的 push / PR 结果；
 - 已更新的当前功能或其他权威文档；
 - 剩余风险和人工验证项。
@@ -196,19 +196,19 @@ preflight → context → reproduce → hypothesize → profile assessment → R
 
 直接进入 Auto Fix 的已知 Bug 同样需要文档检查，无需先执行代码质量审计。`DocumentationCheck` 绑定当前改动指纹；缺失或过期时运行时阻止成功完成及提交，规则见 [Auto Fix 功能文档检查](../auto-fix/SKILL.md#61-功能文档检查)。
 
-授权 `Mode` 与验证 `ValidationProfile` 正交。低风险小改可走 `fast`，中风险走 `standard`，安全、ABI、并发、持久化、权限、签名、共享基础设施、跨仓库生产依赖或风险不明时必须走 `strict`。档位在边界确认后和最终 diff 稳定后各评估一次，只能自动升级。验证计划按实际证明义务复用证据；`fast / standard` 在审查后 diff hash 未变化且义务已覆盖时，最终验证不重复耗时命令。
+授权 `Mode` 与验证 `ValidationProfile` 正交。低风险小改可走 `fast`，中风险走 `standard`，安全、ABI、并发、持久化、权限、签名、共享基础设施、跨仓库生产依赖或风险不明时必须走 `strict`。档位在边界确认后和最终 diff 稳定后各评估一次，只能自动升级。所有档位均按最终输入和证明义务复用有效证据。
 
 `BLOCKED` 或 `NEEDS_CONTEXT` 必须停止处理，不能静默跳过。Docs、Commands、Planning 和 Git Workflow handoff 由各自 Owner 维护，详细状态不复制回 Audit 报告。
 
 ### 5.3 整体验证、QA 与最终复核
 
-所有计划内代码修改完成后执行已确认的 `harness:full`。单个 Auto Fix 的 GREEN 只证明目标问题得到修复，fresh `full` 才证明多个修改组合后仍满足项目完整验证要求。
+修改合并后，沿共同依赖和接口检查组合影响。复用覆盖最终输入的有效结果，补做缺少的跨模块验收。用户要求全量、适用的项目门禁要求全量，或专项无法覆盖已识别风险时，才使用已确认的 `harness:full`，记录具体依据。
 
-完整验证后可按环境执行 QA / Dogfood。QA 发现的新问题默认作为已知 Bug 进入 Auto Fix；只有需要长期登记和跨模块复核时，才由 Codebase Audit 创建正式 Finding，其他流程不得伪造 `AUD-*` ID。
+完成所需验证后可按环境执行 QA / Dogfood。QA 发现的新问题默认作为已知 Bug 进入 Auto Fix；只有需要长期登记和跨模块复核时，才由 Codebase Audit 创建正式 Finding，其他流程不得伪造 `AUD-*` ID。
 
 代码变化会使原 Audit Snapshot 的部分证据失效。长期治理流程应在最终工作区创建 fresh Audit Snapshot，并由 Codebase Audit 将原 Findings 复核为 `resolved / remaining / stale`。Finding 状态只能由 Codebase Audit 更新。
 
-最终报告至少包含：原 Audit Run、Finding 处理结果、Auto Fix 状态、实际提交 SHA、fresh `harness:full`、QA 与人工项、最终复核结果和剩余阻塞。
+最终报告记录原 Audit Run、Finding 处理结果、Auto Fix 状态、实际提交 SHA（如有）、组合验证的范围与证据、QA 与人工项、最终复核结果和剩余阻塞。
 
 ## 6. Runtime 协作边界
 

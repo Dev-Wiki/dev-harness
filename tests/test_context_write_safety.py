@@ -69,6 +69,74 @@ class ContextWriteSafetyTests(unittest.TestCase):
             self.assertEqual(result, 1)
             self.assertEqual(readme.read_text(), expected)
 
+    def test_new_source_during_preview_invalidates_refresh_before_any_write(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            readme = self.seed_refresh(repo)
+            expected = readme.read_bytes()
+
+            def approve(name: str) -> str:
+                (repo / "new_entry.py").write_text("pass\n")
+                return "all"
+
+            with patch("context.cli.sys.stdin.isatty", return_value=True), patch(
+                "context.cli.prompt_overwrite_action", side_effect=approve
+            ):
+                self.assertEqual(self.run_cli("refresh", str(repo)), 1)
+            self.assertEqual(readme.read_bytes(), expected)
+
+    def test_mid_batch_drift_keeps_written_outputs_and_stops_scan_and_refresh(self) -> None:
+        from context import cli
+
+        for command in ("scan", "refresh"):
+            for drift in ("source", "written_output"):
+                with self.subTest(command=command, drift=drift), tempfile.TemporaryDirectory() as tmp:
+                    repo = Path(tmp)
+                    source = repo / "entry.py"
+                    source.write_text("pass\n")
+                    original = cli.create_document
+                    writes = []
+
+                    def concurrent_change(path, data):
+                        original(path, data)
+                        writes.append(path)
+                        target = source if drift == "source" else path
+                        target.write_text("concurrent change\n")
+
+                    out = io.StringIO()
+                    with patch("context.cli.create_document", side_effect=concurrent_change), redirect_stdout(out):
+                        self.assertEqual(main([command, str(repo), "--force"]), 1)
+                    self.assertEqual(writes, [repo / "README.md"])
+                    self.assertIn("本批已写入", out.getvalue())
+                    self.assertIn("README.md", out.getvalue())
+                    self.assertFalse((repo / "HARNESS.md").exists())
+                    self.assertEqual((source if drift == "source" else writes[0]).read_text(), "concurrent change\n")
+
+    def test_drift_after_replacing_an_existing_document_stops_remaining_replacements(self) -> None:
+        from context import cli
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            self.seed_refresh(repo)
+            original = cli.atomic_write_document
+            writes = []
+            prior = {path: path.read_bytes() for path in repo.glob("*.md")}
+
+            def write_then_change_source(path, *args, **kwargs):
+                original(path, *args, **kwargs)
+                writes.append(path)
+                (repo / "late-input.py").write_text("pass\n")
+
+            output = io.StringIO()
+            with patch("context.cli.atomic_write_document", side_effect=write_then_change_source), redirect_stdout(output):
+                self.assertEqual(main(["refresh", str(repo), "--force"]), 1)
+            self.assertEqual(writes, [repo / "README.md"])
+            self.assertIn("本批已写入", output.getvalue())
+            self.assertNotEqual(writes[0].read_bytes(), prior[writes[0]])
+            for path, before in prior.items():
+                if path != writes[0]:
+                    self.assertEqual(path.read_bytes(), before)
+
     def test_refresh_rejects_replacement_with_identical_bytes_or_changed_mode(self) -> None:
         for change in ("replace", "chmod"):
             with self.subTest(change=change), tempfile.TemporaryDirectory() as tmp:

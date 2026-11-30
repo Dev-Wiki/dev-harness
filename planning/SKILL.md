@@ -74,7 +74,7 @@ Default planning layout:
         └── <Task-ID>.md
 ```
 
-- `Dashboard.md` is the only active planning authority: milestone status, work order, Task ID, priority, status, dependency, blocker, shared verification baseline, coverage, recent completions, and links. It must not repeat task implementation detail.
+- `Dashboard.md` is the only active planning authority: milestone status, work order, Task ID, priority, status, dependency, blocker, shared verification baseline, coverage, recent completions, and links. Keep the progress summary linked to the active task rows, release record, or acceptance evidence that owns each changing fact. A historical snapshot includes its date or revision. Prefer a stable link label when the current state is already maintained elsewhere.
 - `tasks/<Task-ID>.md` is the authoritative execution packet for one active task: background, goal, scope, authoritative sources, code and test entry points, invariants, expected files, feature-documentation impact, suggested steps, acceptance, verification evidence, confirmed decisions, and task-specific stop conditions. It must not duplicate mutable cross-task fields such as status, priority, dependency, work order, or blocker.
 - `archive/<milestone>/README.md` indexes completed tasks for one closed or active milestone. Archived task files preserve useful final rationale and evidence without remaining in the active read path.
 - An existing `TaskDetails.md` may remain only as a short compatibility redirect to `Dashboard.md`. It must not contain task rows, status, priority, dependency, work order, blockers, validation baselines, or task bodies.
@@ -151,38 +151,23 @@ These rules bound the active read path; the archive can still grow when the proj
 - Default priorities are `🔴 P0`, `🟡 P1`, and `🟢 P2`; default statuses are `📋 规划中`, `🟢 待执行`, `🚧 开发中`, `✅ 已完成`, and `📋 远期`.
 - Keep one task independently implementable, verifiable, and linkable. Split a task file that itself becomes a broad multi-feature plan.
 - Keep status, priority, dependency, work order, and blockers only in Dashboard. Active task files must link back to Dashboard instead of copying those values.
-- Reference authoritative requirements, code, test output, commits, or audit results instead of duplicating their full contents.
+- Reference authoritative requirements, code, test output, commits, or audit results instead of duplicating their full contents. For a localized behavior change, use the existing invariants and acceptance fields to identify the behavior to preserve and the actual object or environment to inspect. For example, fixing a missing example value requires verifying both the visible value and continued presence of the original card. A later request that expands the redesign updates the scope at that time.
 - Preserve user-confirmed completed states during migration and refresh.
 - A Codebase Audit finding may be proposed as planning input, but do not add it to the roadmap until the user accepts its scope and priority.
 - Keep refresh diffs minimal and preserve local terminology when it does not violate the active/archive ownership boundary.
 
 ## Verification
 
-Before claiming completion, adapt and run:
+Run the bundled read-only checker on the resolved plan directory:
 
 ```bash
-PLAN_ROOT="<resolved-docs-root>/plan"
-planning_check_failed=0
-test -f "$PLAN_ROOT/Dashboard.md" || planning_check_failed=1
-active_plan_paths=("$PLAN_ROOT/Dashboard.md")
-test ! -d "$PLAN_ROOT/tasks" || active_plan_paths+=("$PLAN_ROOT/tasks")
-if rg -n 'TBD|TODO|FIXME|待补|占位' "${active_plan_paths[@]}"; then
-  planning_check_failed=1
-else
-  test "$?" -eq 1 || planning_check_failed=1
-fi
-wc -l -c "$PLAN_ROOT/Dashboard.md" || planning_check_failed=1
-if test -d "$PLAN_ROOT/tasks"; then
-  if rg -n '^\*\*(状态|优先级|依赖|阻塞|执行顺序)\*\*[：:]' "$PLAN_ROOT/tasks"; then
-    planning_check_failed=1
-  else
-    test "$?" -eq 1 || planning_check_failed=1
-  fi
-fi
-if test -f "$PLAN_ROOT/TaskDetails.md"; then
-  rg -n 'Dashboard\.md' "$PLAN_ROOT/TaskDetails.md" || planning_check_failed=1
-fi
-test "$planning_check_failed" -eq 0
+python3 "<planning-skill-directory>/check_plan.py" "<resolved-docs-root>/plan"
 ```
 
-Each raw `rg` scan should exit 1 when no unwanted text is found. The complete block aggregates failures and exits 0 only when all checks pass; matches and `rg` read errors both fail, and later successful checks cannot mask earlier failures. Report intentional registers instead of rewriting them. If `TaskDetails.md` exists as a compatibility redirect, verify it has no task rows, mutable state, validation baseline, or task body. For a migrated plan, also search the repository for obsolete `TaskDetails.md#...` inbound links and verify all changed relative links. Confirm that each active Task ID appears once in the active task table and has exactly one active task file, and that every `🟢 待执行` Task ID appears exactly once in current work order. Immutable archived closure snapshots are history, not active authorities. Recompute the planning snapshot before claiming completion.
+In a work-order list, lead with the task link. Use an explicit sequence such as `[A](tasks/A.md) → [B](tasks/B.md)` for tasks scheduled together. Links in the following explanation can point to dependencies. In an acceptance table, put an observable outcome under the criterion or expected-result column.
+
+The checker reads Dashboard and active packets. It verifies known template fields, task IDs and packet paths in the active table, and the presence of acceptance criteria and one work-order entry for each explicitly ready task. It accepts human-maintained statuses such as “已部署，待业务验收”. Use `--tasks-dir <relative-path>` for an equivalent local packet directory. Use `--hints` to locate free-text TODO or 占位 notes for optional review. Keep legitimate references to placeholder files and outstanding field acceptance.
+
+Exit 0 covers the structural checks completed. Exit 1 reports concrete errors with locations. Exit 2 requires manual review of an unreadable file or an unfamiliar layout, an unlinked packet, or a legacy TaskDetails index. Follow [legacy migration](references/legacy-migration.md) when the requested refresh calls for migration. The checker does not edit the plan. Keep existing project conventions when they provide equivalent ownership and acceptance.
+
+Review whether the named criteria prove the requested outcome and preserved behavior. Check that the progress summary links to current task and deployment authorities, the task body omits duplicate mutable fields and each archived summary points to the right snapshot. Verify changed Markdown links and anchors after moves, including old `TaskDetails.md#...` inbound links. Recompute the planning snapshot before claiming completion. For an automated handoff, additionally run the Runtime checks described above.

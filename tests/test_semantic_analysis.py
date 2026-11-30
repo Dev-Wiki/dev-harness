@@ -8,7 +8,7 @@ from context.semantic import SemanticAnalysisError, load_semantic_analysis
 
 
 class SemanticAnalysisTests(unittest.TestCase):
-    def test_truncated_repository_rejects_analysis_even_when_prefix_fingerprint_matches(self) -> None:
+    def test_overflow_changes_full_fingerprint_and_requires_page_receipts(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             repo_root = root / "repo"
@@ -32,7 +32,7 @@ class SemanticAnalysisTests(unittest.TestCase):
             (repo_root / "zzz.py").write_text("print(1)\n", encoding="utf-8")
             after = collect_repository_evidence(repo_root)
             self.assertTrue(after["truncated"])
-            self.assertEqual(before["evidence_fingerprint"], after["evidence_fingerprint"])
+            self.assertNotEqual(before["evidence_fingerprint"], after["evidence_fingerprint"])
 
             with self.assertRaisesRegex(SemanticAnalysisError, "truncated"):
                 load_semantic_analysis(analysis_path, repo_root)

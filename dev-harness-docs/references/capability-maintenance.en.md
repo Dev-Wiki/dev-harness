@@ -50,6 +50,20 @@ If the check has not run, evidence is insufficient, or necessary changes lie out
 
 These packet requirements apply only to existing Planning / Runtime execution tasks. For a direct documentation-inventory or incremental-sync request without a packet, explain the handling basis in this result or an existing verification record; do not require a new planning task solely for that purpose.
 
+<a id="version-handoff"></a>
+
+### Version changes and deployment receipts
+
+On a Git Workflow handoff, open the existing catalog summary and its cited sources. Check each present-tense field against the authority for that fact.
+
+| Field | Authority | Update |
+|---|---|---|
+| Current development or source version | The project's version file or manifest in the working tree | Link to the authority, or reconcile the literal value with it |
+| Current released version | Publication record for the channel | Record the channel and version. A candidate build leaves the known release baseline in place |
+| Verified deployed version | Latest confirmed deployment or rollback for the named environment | Link the receipt and record the version, environment, and verification date |
+
+For example, source may be 2.4.1, the production receipt 2.4.0, and the last full inventory 2.3.0. When a production receipt for 2.4.1 arrives, update the production claim and its link. Treat staged rollouts, rollbacks, and parallel environments independently. Report missing or conflicting receipts. Preserve per-capability evidence, counts, and the historical inventory date. A project without current-version fields needs no new fields for this check.
+
 ## Repeatable full reconciliation
 
 1. Preserve existing IDs, support records, and the catalog snapshot from before this run. Reestablish the baseline and product scope. Investigate both implementation scope and the existing catalog rather than reviewing only old rows and missing new modules.

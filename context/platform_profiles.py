@@ -3,6 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from context.repo_walk import (
+    source_exists,
+    source_glob,
+    source_is_dir,
     first_matching_file,
     repo_contains_pattern,
     repo_contains_vcxproj,
@@ -15,7 +18,7 @@ def _read_text(path: Path) -> str:
 
 
 def _repo_has_file(repo_root: Path, *names: str) -> bool:
-    return any((repo_root / name).exists() for name in names)
+    return any(source_exists(repo_root / name) for name in names)
 
 
 def _file_contains_any(path: Path, needles: list[str]) -> bool:
@@ -28,7 +31,7 @@ def _relative_display(path: Path, repo_root: Path) -> str:
 
 
 def has_harmony_packaging_scripts(repo_root: Path) -> bool:
-    return (repo_root / "buildScript" / "app_build.sh").exists() and any((repo_root / "buildScript").glob("*_package.py"))
+    return source_exists(repo_root / "buildScript" / "app_build.sh") and any(source_glob(repo_root / "buildScript", "*_package.py"))
 
 
 def get_harmony_build_command(repo_root: Path) -> str:
@@ -74,11 +77,11 @@ def get_win32_full_command(repo_root: Path) -> str:
 
 
 def get_qt_build_command(repo_root: Path) -> str:
-    if (repo_root / "CMakePresets.json").exists():
+    if source_exists(repo_root / "CMakePresets.json"):
         return "cmake --build --preset default"
-    if (repo_root / "CMakeLists.txt").exists():
+    if source_exists(repo_root / "CMakeLists.txt"):
         return "cmake -S . -B build && cmake --build build"
-    pro_files = list(repo_root.glob("*.pro")) + list(repo_root.glob("*/*.pro"))
+    pro_files = list(source_glob(repo_root, "*.pro")) + list(source_glob(repo_root, "*/*.pro"))
     if pro_files:
         pro_dir = pro_files[0].parent
         pro_name = pro_files[0].stem
@@ -88,9 +91,9 @@ def get_qt_build_command(repo_root: Path) -> str:
 
 
 def get_qt_quick_command(repo_root: Path) -> str:
-    if (repo_root / "CMakePresets.json").exists():
+    if source_exists(repo_root / "CMakePresets.json"):
         return "ctest --preset default --output-on-failure"
-    if (repo_root / "CMakeLists.txt").exists():
+    if source_exists(repo_root / "CMakeLists.txt"):
         return "ctest --test-dir build --output-on-failure"
     return "Unknown"
 
@@ -118,19 +121,19 @@ def find_fastapi_entry(repo_root: Path) -> Path | None:
 
 def _has_fastapi_dependency(repo_root: Path) -> bool:
     dependency_files = [
-        *repo_root.glob("requirements*.txt"),
-        *repo_root.glob("pyproject.toml"),
-        *repo_root.glob("Pipfile"),
+        *source_glob(repo_root, "requirements*.txt"),
+        *source_glob(repo_root, "pyproject.toml"),
+        *source_glob(repo_root, "Pipfile"),
     ]
     return any("fastapi" in _read_text(path).lower() for path in dependency_files)
 
 
 def detect_project_type(repo_root: Path) -> str:
-    if any(repo_root.glob("*.csproj")):
+    if any(source_glob(repo_root, "*.csproj")):
         app_xaml = repo_root / "App.xaml"
-        if app_xaml.exists():
+        if source_exists(app_xaml):
             return "WPF"
-        for project_file in repo_root.glob("*.csproj"):
+        for project_file in source_glob(repo_root, "*.csproj"):
             content = _read_text(project_file)
             if "UseWPF" in content or "WindowsDesktop" in content:
                 return "WPF"
@@ -141,11 +144,11 @@ def detect_project_type(repo_root: Path) -> str:
         return "Harmony"
 
     cmake_file = repo_root / "CMakeLists.txt"
-    if cmake_file.exists():
+    if source_exists(cmake_file):
         content = _read_text(cmake_file)
         if "find_package(Qt" in content or "Qt6" in content or "Qt5" in content:
             return "Qt"
-    if list(repo_root.glob("*.pro")) or list(repo_root.glob("*.pri")) or list(repo_root.glob("*.ui")):
+    if list(source_glob(repo_root, "*.pro")) or list(source_glob(repo_root, "*.pri")) or list(source_glob(repo_root, "*.ui")):
         return "Qt"
 
     if repo_contains_vcxproj(repo_root):
@@ -182,15 +185,15 @@ def detect_validation_commands(repo_root: Path, project_type: str, build_step: s
     full_step = "Unknown"
 
     if project_type == "WPF":
-        if list(repo_root.glob("*.sln")) or list(repo_root.glob("*.csproj")):
+        if list(source_glob(repo_root, "*.sln")) or list(source_glob(repo_root, "*.csproj")):
             quick_step = get_wpf_build_command(repo_root)
             full_step = get_wpf_full_command(repo_root)
     elif project_type == "Qt":
-        if (repo_root / "CMakeLists.txt").exists():
+        if source_exists(repo_root / "CMakeLists.txt"):
             quick_step = get_qt_quick_command(repo_root)
             bugfix_step = quick_step
             full_step = get_qt_quick_command(repo_root)
-        elif list(repo_root.glob("*.pro")) or list(repo_root.glob("*/*.pro")):
+        elif list(source_glob(repo_root, "*.pro")) or list(source_glob(repo_root, "*/*.pro")):
             quick_step = get_qt_build_command(repo_root)
             bugfix_step = quick_step
             full_step = quick_step
@@ -202,7 +205,7 @@ def detect_validation_commands(repo_root: Path, project_type: str, build_step: s
     elif project_type == "Win32":
         quick_step = get_win32_build_command(repo_root)
         full_step = get_win32_full_command(repo_root)
-    elif project_type == "FastAPI" and (repo_root / "tests").is_dir():
+    elif project_type == "FastAPI" and source_is_dir(repo_root / "tests"):
         quick_step = "python -m pytest -q"
         bugfix_step = quick_step
         full_step = quick_step
@@ -228,27 +231,27 @@ def detect_high_risk_directories(repo_root: Path, project_type: str) -> list[str
         ("third_party", "仓库内维护的第三方代码"),
     ]:
         path = repo_root / candidate
-        if path.exists():
+        if source_exists(path):
             risks.append(f"{candidate}: {description}")
 
     if project_type == "WPF":
-        if (repo_root / "App.xaml").exists():
+        if source_exists(repo_root / "App.xaml"):
             risks.append("App.xaml：应用启动与 UI 资源合并入口")
-        if list(repo_root.glob("*.csproj")):
+        if list(source_glob(repo_root, "*.csproj")):
             risks.append("*.csproj：打包、引用与构建配置")
     elif project_type == "Qt":
-        if (repo_root / "CMakeLists.txt").exists():
+        if source_exists(repo_root / "CMakeLists.txt"):
             risks.append("CMakeLists.txt：构建图与 Qt 模块链接配置")
-        if list(repo_root.glob("*.ui")):
+        if list(source_glob(repo_root, "*.ui")):
             risks.append("*.ui：UI 布局定义")
-        if (repo_root / "shared_cpp").exists():
+        if source_exists(repo_root / "shared_cpp"):
             risks.append("shared_cpp：供 Windows 客户端 UI 层复用的共享原生核心")
         if first_matching_file(repo_root, "*.h", "*.hpp"):
             risks.append("*.h/*.hpp：导出的 C++ 头文件与 ABI 边界")
     elif project_type == "Harmony":
-        if (repo_root / "module.json5").exists():
+        if source_exists(repo_root / "module.json5"):
             risks.append("module.json5：应用打包与模块声明")
-        if (repo_root / "build-profile.json5").exists():
+        if source_exists(repo_root / "build-profile.json5"):
             risks.append("build-profile.json5：构建目标与签名配置")
     elif project_type == "Win32":
         if repo_contains_vcxproj(repo_root):
@@ -262,7 +265,7 @@ def detect_high_risk_directories(repo_root: Path, project_type: str) -> list[str
             ("app/services", "业务逻辑与外部集成边界"),
             ("migrations", "数据库结构迁移"),
         ]:
-            if (repo_root / candidate).exists():
+            if source_exists(repo_root / candidate):
                 risks.append(f"{candidate}: {description}")
         entry = find_fastapi_entry(repo_root)
         if entry:

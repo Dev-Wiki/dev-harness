@@ -90,6 +90,8 @@ def render_documents(state):
         prefix = "../" if nested else ""
         return section("审计快照（Snapshot）", "Snapshot",
                        f"`{state['RunId']}` / `{snapshot['snapshot_fingerprint']}`\n\n"
+                       f"{tr('采集时间', 'Captured at')} · {snapshot.get('captured_at') or tr('未记录', 'Unrecorded')} · "
+                       f"HEAD `{snapshot['base_sha']}`\n\n"
                        f"[{tr('完整快照', 'Full snapshot')}]({prefix}Dashboard.md#snapshot)")
 
     discovery_text = table(
@@ -148,6 +150,7 @@ def render_documents(state):
         [tr("字段", "Field"), tr("值", "Value")],
         [["RunId", state["RunId"]], ["Status", status(state["Status"])], ["Revision", state["Revision"]],
          ["HEAD / branch", snapshot["base_sha"] + " / " + snapshot["branch"]],
+         [tr("采集时间", "Captured at"), snapshot.get("captured_at") or tr("未记录", "Unrecorded")],
          ["Context", snapshot["context_fingerprint"]], ["Snapshot", snapshot["snapshot_fingerprint"]],
          [tr("既有修改指纹", "Preexisting fingerprints"), json.dumps(snapshot["preexisting_fingerprints"], ensure_ascii=False)],
          [tr("范围", "Scope"), "; ".join(snapshot["scope"])], ["output_language", "en" if english else "zh-CN"]]))

@@ -135,6 +135,16 @@ class InstallBundleTests(unittest.TestCase):
             with self.subTest(operation=operation.__name__), tempfile.TemporaryDirectory() as tmp:
                 bundle = operation(Path(tmp) / "bundle-root", ["dev-harness-planning"])
                 skill = bundle / "skills/dev-harness-planning"
+                plan = Path(tmp) / "plan"
+                plan.mkdir()
+                (plan / "Dashboard.md").write_text(
+                    "## 活跃任务\n|任务|状态|详情|\n|---|---|---|\n", encoding="utf-8"
+                )
+                result = subprocess.run(
+                    [sys.executable, str(skill / "check_plan.py"), str(plan)],
+                    cwd=tmp, capture_output=True, text=True,
+                )
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
                 self.assertIn(
                     "](references/runtime-handoff.md)",
                     (skill / "SKILL.md").read_text(encoding="utf-8"),
@@ -346,6 +356,7 @@ class InstallBundleTests(unittest.TestCase):
                 self.assertIn("skills/dev-harness-codebase-audit/runtime.py", names)
                 self.assertIn("skills/dev-harness-codebase-audit/render.py", names)
                 self.assertIn("skills/dev-harness-auto-fix/runtime.py", names)
+                self.assertIn("skills/dev-harness-planning/check_plan.py", names)
                 self.assertIn(
                     "skills/dev-harness-planning/templates/Task.template.md", names
                 )

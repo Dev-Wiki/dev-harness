@@ -21,6 +21,7 @@ COMMANDS_REFERENCE_DIR = SCRIPT_DIR / "commands" / "references"
 COMMANDS_REFERENCE_FILES = (
     "platform-command-mapping.md", "platform-command-mapping.en.md",
     "windows-shell.md", "windows-shell.en.md",
+    "long-regression.md", "long-regression.en.md",
 )
 CONTEXT_SOURCE_DIR = SCRIPT_DIR / "context"
 CONTEXT_SKILL_SOURCE = SCRIPT_DIR / "context" / "SKILL.md"
@@ -28,6 +29,7 @@ CONTEXT_REFERENCE_DIR = CONTEXT_SOURCE_DIR / "references"
 CONTEXT_REFERENCE_FILES = ("platform-enhancements.md",)
 PLANNING_SOURCE_DIR = SCRIPT_DIR / "planning"
 PLANNING_SKILL_SOURCE = SCRIPT_DIR / "planning" / "SKILL.md"
+PLANNING_CHECK_SOURCE = PLANNING_SOURCE_DIR / "check_plan.py"
 PLANNING_REFERENCE_DIR = PLANNING_SOURCE_DIR / "references"
 PLANNING_REFERENCE_FILES = (
     "legacy-migration.md", "legacy-migration.en.md",
@@ -158,6 +160,8 @@ def validate_sources() -> None:
         source = CONTEXT_TEMPLATE_DIR / file_name
         if not source.exists():
             raise FileNotFoundError(f"Missing dev-harness-context template source: {source}")
+    if not PLANNING_CHECK_SOURCE.is_file():
+        raise FileNotFoundError(f"Missing dev-harness-planning checker: {PLANNING_CHECK_SOURCE}")
     for file_name in PLANNING_TEMPLATE_FILES:
         source = PLANNING_TEMPLATE_DIR / file_name
         if not source.exists():
@@ -402,6 +406,7 @@ def build_dev_harness_commands(_skill_name: str, destination: Path) -> None:
 
 def build_dev_harness_planning(_skill_name: str, destination: Path) -> None:
     build_skill("dev-harness-planning", destination)
+    shutil.copy2(PLANNING_CHECK_SOURCE, destination / PLANNING_CHECK_SOURCE.name)
     templates_dir = destination / "templates"
     references_dir = destination / "references"
     templates_dir.mkdir(parents=True, exist_ok=True)

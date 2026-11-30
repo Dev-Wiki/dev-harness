@@ -4,14 +4,23 @@
 
 ## Unreleased
 
+## v1.13.0 — 2026-11-30
+
 ### Added
 
 - Complete English counterparts for user guides, the capability catalog, version and upgrade information, advanced usage references, and contributor documents, with language switches between Chinese and English.
+- Planning ships `check_plan.py`, a read-only checker for template fields, active task links, duplicate state, and ready-task acceptance. Dashboard summaries link to the owners of changing facts.
 
 ### Changed
 
 - English reading paths link to the corresponding English bodies and section anchors. Protocol-required structural labels remain literal, and the original languages of historical records and internal Agent contracts are identified explicitly.
 - Skill installation and export include English usage references. Versioned zips also include the English changelog linked from the packaged English installation guide.
+
+### Fixed
+
+- Context inventories the Git working tree, retains uncommitted source, and supports paged evidence for large projects. Terminal recommendations prefer project environment evidence.
+- Aligned full-suite triggers at development and closure, and documented segmented regressions, preservation assertions, workspace-drift recovery and project-owned issue intake.
+- Version changes and deployment receipts trigger a bounded catalog check. Audit status identifies the snapshot time, baseline and scope for reconciliation with later repair evidence.
 
 ---
 

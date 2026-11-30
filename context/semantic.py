@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from context.evidence import SCHEMA_VERSION, collect_repository_evidence
+from context.evidence import SCHEMA_VERSION, EvidenceInventory
 
 ALLOWED_CONFIDENCE = {"high", "medium", "low"}
 ALLOWED_CLAIMS = {
@@ -26,6 +26,7 @@ ALLOWED_CLAIMS = {
     "quick_command",
     "bugfix_command",
     "full_command",
+    "recommended_terminal",
     "style_rules",
     "architecture_rules",
     "forbidden_operations",
@@ -78,6 +79,7 @@ class SemanticAnalysis:
     manual_review_items: list[str]
     evidence_items: list[str]
     provided_claims: frozenset[str] = frozenset()
+    fingerprint: str = ""
 
     def claim(self, name: str, fallback: str) -> str:
         if name in self.claims:
@@ -189,19 +191,24 @@ def load_semantic_analysis(path: Path, repo_root: Path) -> SemanticAnalysis:
         raise SemanticAnalysisError(f"cannot read semantic analysis: {exc}") from exc
     if not isinstance(raw, dict):
         raise SemanticAnalysisError("semantic analysis root must be an object")
-    unexpected = set(raw) - {"schema_version", "evidence_fingerprint", "claims", "lists"}
+    unexpected = set(raw) - {"schema_version", "evidence_fingerprint", "claims", "lists", "page_fingerprints"}
     if unexpected:
         raise SemanticAnalysisError(f"unsupported top-level keys: {', '.join(sorted(unexpected))}")
     if raw.get("schema_version") != SCHEMA_VERSION:
         raise SemanticAnalysisError(f"unsupported semantic analysis schema version: {raw.get('schema_version')}")
-    current_evidence = collect_repository_evidence(repo_root)
-    if current_evidence.get("truncated"):
+    inventory = EvidenceInventory.read(repo_root)
+    receipts = raw.get("page_fingerprints")
+    if inventory.page_count > 1 and (not isinstance(receipts, list) or len(receipts) != inventory.page_count):
         raise SemanticAnalysisError(
-            "repository evidence is truncated; narrow the repository scope or increase the evidence limit before analysis"
+            f"repository evidence is truncated; review evidence --page 1 through {inventory.page_count} "
+            "and provide every page_fingerprint in page_fingerprints"
         )
-    if raw.get("evidence_fingerprint") != current_evidence["evidence_fingerprint"]:
+    fingerprint, pages = inventory.snapshot()
+    if raw.get("evidence_fingerprint") != fingerprint:
         raise SemanticAnalysisError("repository evidence fingerprint changed; collect evidence and analyze again")
-    snapshot_files = frozenset(current_evidence["fingerprint_files"])
+    if receipts is not None and receipts != pages:
+        raise SemanticAnalysisError("page fingerprints do not match the current repository snapshot")
+    snapshot_files = frozenset(path.relative_to(inventory.root).as_posix() for path in inventory.files)
 
     raw_claims = raw.get("claims", {})
     raw_lists = raw.get("lists", {})
@@ -246,4 +253,5 @@ def load_semantic_analysis(path: Path, repo_root: Path) -> SemanticAnalysis:
         manual_review_items=manual,
         evidence_items=evidence_items,
         provided_claims=frozenset(raw_claims),
+        fingerprint=fingerprint,
     )

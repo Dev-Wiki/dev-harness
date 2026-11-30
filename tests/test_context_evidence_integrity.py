@@ -1,10 +1,12 @@
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from context.cli import generate_context_files
+from context.cli import detect_build_bootstrap, generate_context_files, main
 from context.evidence import collect_repository_evidence
 from context.semantic import SemanticAnalysisError, load_semantic_analysis
 
@@ -19,6 +21,120 @@ class ContextEvidenceIntegrityTests(unittest.TestCase):
             "lists": lists or {},
         }), encoding="utf-8")
         return path
+
+    def test_git_membership_uses_current_bytes_and_ignores_local_artifacts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            repo = parent / "repo"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            (repo / ".gitignore").write_text("local/\npackage.json\nignored*\n!ignored-source.py\n")
+            (repo / "local").mkdir()
+            tracked = repo / "local/module.py"
+            tracked.write_text("staged\n")
+            subprocess.run(["git", "-C", str(repo), "add", "-f", "local/module.py"], check=True)
+            (repo / "local/cache.py").touch()
+            (repo / "package.json").write_text('{"name":"ignored-package"}')
+            (repo / "ignored-source.py").touch()
+            (repo / "untracked 源.py").touch()
+            before = collect_repository_evidence(repo)
+            self.assertEqual(set(before["fingerprint_files"]), {
+                ".gitignore", "local/module.py", "ignored-source.py", "untracked 源.py",
+            })
+            tracked.write_text("working copy\n")
+            current = collect_repository_evidence(repo)
+            self.assertNotEqual(before["evidence_fingerprint"], current["evidence_fingerprint"])
+            (repo / "local/cache.py").write_text("new ignored data\n")
+            self.assertEqual(current["evidence_fingerprint"], collect_repository_evidence(repo)["evidence_fingerprint"])
+            self.assertNotIn("ignored-package", generate_context_files(repo)["README.md"])
+            tracked.unlink()
+            self.assertNotIn("local/module.py", collect_repository_evidence(repo)["fingerprint_files"])
+
+    def test_paged_evidence_requires_the_complete_current_set_to_write(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("context.evidence.MAX_FILES", 2):
+            parent = Path(tmp)
+            repo = parent / "repo"
+            repo.mkdir()
+            for name in ("a.txt", "b.txt", "entry.py"):
+                (repo / name).write_text("source\n")
+            summary = collect_repository_evidence(repo)
+            self.assertTrue(summary["truncated"])
+            self.assertEqual(summary["page_count"], 2)
+            self.assertEqual(summary["largest_directories"], {"./": 3})
+            pages = [collect_repository_evidence(repo, page=n) for n in (1, 2)]
+            self.assertEqual(pages[1]["fingerprint_files"], ["entry.py"])
+            self.assertEqual(main(["scan", str(repo), "--force"]), 1)
+            path = parent / "analysis.json"
+            raw = summary["analysis_template"]
+            raw["claims"] = {"core_entry": {"value": "entry.py", "confidence": "high", "evidence": ["entry.py:1"]}}
+            receipts = [page["page_fingerprint"] for page in pages]
+            for incomplete in ([], receipts[:1], receipts[::-1]):
+                raw["page_fingerprints"] = incomplete
+                path.write_text(json.dumps(raw))
+                self.assertEqual(main(["scan", str(repo), "--analysis", str(path)]), 1)
+                self.assertFalse((repo / "README.md").exists())
+            raw["page_fingerprints"] = receipts
+            path.write_text(json.dumps(raw))
+            (repo / "entry.py").write_text("changed since review\n")
+            with self.assertRaisesRegex(SemanticAnalysisError, "fingerprint changed"):
+                load_semantic_analysis(path, repo)
+            summary = collect_repository_evidence(repo)
+            raw["evidence_fingerprint"] = summary["evidence_fingerprint"]
+            raw["page_fingerprints"][1] = collect_repository_evidence(repo, page=2)["page_fingerprint"]
+            path.write_text(json.dumps(raw))
+            self.assertEqual(main(["scan", str(repo), "--analysis", str(path)]), 0)
+            self.assertTrue((repo / "README.md").is_file())
+
+    def test_parent_tracks_gitlink_and_checkout_without_claiming_nested_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            module = root / "module"
+            module.mkdir()
+
+            def git(directory, *args):
+                return subprocess.check_output(["git", "-C", str(directory),
+                                                "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                                                "-c", "commit.gpgSign=false", *args], text=True).strip()
+
+            git(root, "init", "-q")
+            git(module, "init", "-q")
+            source = module / "test.py"
+            source.write_text("pass\n")
+            git(module, "add", "test.py")
+            git(module, "commit", "-qm", "initial")
+            first = git(module, "rev-parse", "HEAD")
+            git(root, "update-index", "--add", "--cacheinfo", f"160000,{first},module")
+            before = collect_repository_evidence(root)
+            self.assertNotIn("module/test.py", before["fingerprint_files"])
+            self.assertEqual(before["submodules"]["module"], {"index_commit": first, "checkout_commit": first})
+            source.write_text("pass\npass\n")
+            self.assertEqual(before["evidence_fingerprint"], collect_repository_evidence(root)["evidence_fingerprint"])
+            git(module, "commit", "-qam", "new checkout")
+            second = git(module, "rev-parse", "HEAD")
+            changed = collect_repository_evidence(root)
+            self.assertEqual(changed["submodules"]["module"], {"index_commit": first, "checkout_commit": second})
+            self.assertNotEqual(before["evidence_fingerprint"], changed["evidence_fingerprint"])
+            git(root, "update-index", "--cacheinfo", f"160000,{second},module")
+            updated = collect_repository_evidence(root)
+            self.assertNotEqual(changed["evidence_fingerprint"], updated["evidence_fingerprint"])
+            module.rename(root / "unregistered-checkout")
+            uninitialized = collect_repository_evidence(root)
+            self.assertEqual(uninitialized["submodules"]["module"], {"index_commit": second, "checkout_commit": None})
+            self.assertNotEqual(updated["evidence_fingerprint"], uninitialized["evidence_fingerprint"])
+
+    def test_terminal_recommendation_uses_declared_environment_or_build_entry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            script = repo / "build.sh"
+            script.write_text("#!/usr/bin/env bash\n")
+            self.assertIn("bash（见", detect_build_bootstrap(repo, "custom", "./build.sh"))
+            self.assertIn("建议终端）：Unknown", detect_build_bootstrap(repo, "custom", "make"))
+            (repo / "HARNESS.md").write_text(
+                "## 编译与启动问题排查\n建议 PowerShell\n## 已确认命令（人工维护）\n适用环境为 Linux、Bash、Python。\n"
+            )
+            value = detect_build_bootstrap(repo, "custom", "make", "PowerShell")
+            self.assertIn("Linux / Bash", value)
+            self.assertNotIn("PowerShell", value)
 
     def test_workspace_sources_and_ci_changes_are_in_snapshot(self):
         with tempfile.TemporaryDirectory() as tmp:

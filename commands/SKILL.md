@@ -28,6 +28,7 @@ description: Use when you need to standardize build, test, quick, bugfix, and fu
 
 - 多平台、设备和 Variant 的映射格式见 [references/platform-command-mapping.md](references/platform-command-mapping.md)。
 - Windows shell、原生工具链和控制台编码问题见 [references/windows-shell.md](references/windows-shell.md)。
+- 仓库已有长时间运行的测试入口，且需要分段、暂停或续跑时，见[分段回归与证据复用](references/long-regression.md)。
 
 这些 reference 只提供识别与记录方法，不能代替仓库证据。未加载相关平台时不要读取。
 
@@ -73,6 +74,8 @@ description: Use when you need to standardize build, test, quick, bugfix, and fu
 3. 把映射结果写入 `HARNESS.md` 的 `## 已确认命令（人工维护）`；不得写入 `harness.detected-commands` 托管候选块
 4. 报告缺失项和不可自动推断项
 5. 若命令不存在，只能标记 `Unknown`（未知）或 `Missing`（缺失），不得编造
+
+刷新时，从 AGENTS、CONTRIBUTING、当前任务及其引用的专项规范查找“每次提交”“UI 收尾”“合并”“发布”等验证触发条件，与 HARNESS 逐条比较同一阶段的要求。发布时另有全量门禁、日常开发只需专项，两者可以同时成立。若同一阶段结论相反，列出双方的文件、章节、原条件与受影响命令。仓库已指定权威来源时遵循其决定，并把其他入口改为引用的建议交给对应文档维护者。归属仍不清楚时只标出有争议的触发条件，继续记录其余命令。维护映射本身不会触发执行。
 
 ## 缺口与停止条件
 

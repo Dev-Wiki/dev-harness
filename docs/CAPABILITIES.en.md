@@ -32,12 +32,12 @@ An existing equivalent capability document is reused. Current implementation and
 
 ## Summary
 
-Repository [VERSION](../VERSION) is `v1.12.1`. This version clarifies ownership of verification scope and project gates, and aligns Runtime automatic-execution handoff requirements; the capability count is unchanged. The table separates the current development version from this release scope. See [CHANGELOG](../CHANGELOG.en.md#v1121--2026-11-09) for version content and [GitHub Releases](https://github.com/Dev-Wiki/dev-harness/releases) for release status.
+The source version is maintained in [VERSION](../VERSION). v1.13.0 adds paged working-tree evidence, read-only plan checks, and version handoff checks under the existing 36 capability IDs. The table retains the scope of the previous tag for comparison. See the [changelog](../CHANGELOG.en.md#v1130--2026-11-30) for changes and [GitHub Releases](https://github.com/Dev-Wiki/dev-harness/releases) for publication status.
 
 | Version scope | Supported | Partially supported | Experimental | Deprecated |
 |---|---:|---:|---:|---:|
-| Current development version (v1.12.1) | 36 | 0 | 0 | 0 |
-| This release scope (v1.12.1) | 36 | 0 | 0 | 0 |
+| Current development version (v1.13.0) | 36 | 0 | 0 | 0 |
+| Previous tagged version (v1.12.1) | 36 | 0 | 0 | 0 |
 
 Pending and removed items are excluded from supported totals. Categories, tasks, pages, and tests are not counted as capabilities.
 
@@ -106,7 +106,7 @@ Read repository files and project configuration to collect verifiable material f
 - **Support status**: Supported
 - **Applicability**: Development teams onboarding a new project or revisiting an existing one
 - **Usage**: [Client project onboarding](CLIENT_PROJECT_ONBOARDING.en.md)
-- **Limitations**: Dependency and cache directories are excluded. Incomplete material is reported explicitly and cannot establish a complete project picture.
+- **Limitations**: Git projects use working-tree membership. Non-Git projects use directory exclusions. Missing evidence pages must be supplied before writing.
 - **Version placement**: v1.10.0 onward
 
 <details>
@@ -114,10 +114,10 @@ Read repository files and project configuration to collect verifiable material f
 
 - **Capability ID**: `CTX-001`
 - **Version record**: released: v1.10.0; corrected: v1.11.7
-- **Engineering conditions**: A readable local repository, not limited to built-in Profiles; dependency and cache directories remain excluded
+- **Engineering conditions**: A readable local project, including stacks outside the built-in profiles
 - **Verification method**: automated tests + contract evidence
 - **Evidence**: [tests/test_context_cli.py](../tests/test_context_cli.py); [tests/test_context_evidence_integrity.py](../tests/test_context_evidence_integrity.py); [context/SKILL.md](../context/SKILL.md)
-- **Technical details**: `evidence` emits a generic repository inventory, analysis-field contract, truncation status, and fingerprints of complete file contents, covering workspace source and hidden project configuration; see the [Context contract](../context/SKILL.md).
+- **Technical details**: `evidence` emits a generic repository inventory, analysis-field contract, truncation status, and fingerprints of complete file contents, covering workspace source and hidden project configuration; see the [Context contract](../context/SKILL.md). v1.13.0 inventories tracked and non-ignored untracked working-tree files. Large inventories support bounded pages whose fingerprints are checked with the complete snapshot before writing.
 
 </details>
 
@@ -360,7 +360,7 @@ Build a capability catalog from actual implementation, then repeat full reconcil
 - **Version record**: first supported: v1.12.0
 - **Verification method**: contract evidence + positive-scenario rehearsal
 - **Evidence**: [dev-harness-docs/references/capability-maintenance.md](../dev-harness-docs/references/capability-maintenance.en.md); [dev-harness-docs/assets/capabilities.template.md](../dev-harness-docs/assets/capabilities.template.md)
-- **Technical details**: Perform initial full inventory, incremental updates, and repeated full reconciliation in the Agent workflow. Record baseline and coverage, reconcile every existing ID, and retain evidence for pending or removed items. See [Capability maintenance](../dev-harness-docs/references/capability-maintenance.en.md).
+- **Technical details**: Perform initial full inventory, incremental updates, and repeated full reconciliation in the Agent workflow. Record baseline and coverage, reconcile every existing ID, and retain evidence for pending or removed items. See [Capability maintenance](../dev-harness-docs/references/capability-maintenance.en.md). A version or deployment handoff checks current catalog claims against their respective sources and preserves the historical inventory baseline.
 
 </details>
 
@@ -412,7 +412,7 @@ Merge changing requirements by task ID, preserving valid task identities and com
 - **Engineering conditions**: Existing plans, including monolithic TaskDetails migration
 - **Verification method**: contract tests + scenario verification
 - **Evidence**: [tests/test_planning_contract.py](../tests/test_planning_contract.py); [planning/SKILL.md](../planning/SKILL.md)
-- **Technical details**: Merge refreshed plans by Task ID, preserving valid IDs, local conventions, and evidence-backed completion states. Temporary snapshots check existing dirty content and staging state; check blocks reject duplicate fields as well as read errors. See the [Planning contract](../planning/SKILL.md).
+- **Technical details**: Merge refreshed plans by Task ID, preserving valid IDs, local conventions, and evidence-backed completion states. Temporary snapshots check existing dirty content and staging state; the checker reports structural errors and items needing manual review. See the [Planning contract](../planning/SKILL.md). v1.13.0 includes a [read-only checker](../planning/check_plan.py) for unfilled template fields, task links, and missing acceptance criteria on ready tasks.
 
 </details>
 
@@ -488,7 +488,7 @@ Organize existing project commands into consistent build, test, quick-check, bug
 - **Engineering conditions**: Projects with existing real build or verification entry points; no separate build may be recorded as N/A
 - **Verification method**: contract tests + contract evidence
 - **Evidence**: [tests/test_vnext_contract.py](../tests/test_vnext_contract.py); [commands/SKILL.md](../commands/SKILL.md)
-- **Technical details**: Map actual repository commands to stable `build / test / quick / bugfix / full` semantics, supporting multiple Platform / Variant records. A gap in one command does not prevent other confirmed records from entering the manual HARNESS section. Newly maintained manual sections use a status-bearing table; migrate old lists from evidence before Runtime handoff, checking unique purposes and literal argv limits. See the [Commands contract](../commands/SKILL.md).
+- **Technical details**: Map actual repository commands to stable `build / test / quick / bugfix / full` semantics, supporting multiple Platform / Variant records. A gap in one command does not prevent other confirmed records from entering the manual HARNESS section. Newly maintained manual sections use a status-bearing table; migrate old lists from evidence before Runtime handoff, checking unique purposes and literal argv limits. See the [Commands contract](../commands/SKILL.md). A refresh checks for conflicting triggers in the same phase. Segmented regression runs reconcile coverage by final case ID.
 
 </details>
 
@@ -908,7 +908,7 @@ Generate interlinked reports from saved audit results while retaining the origin
 - **Engineering conditions**: New audits; older handwritten artifacts retain a compatible workflow
 - **Verification method**: rendering / interruption recovery / installation-package validation
 - **Evidence**: [tests/test_codebase_audit_runtime.py](../tests/test_codebase_audit_runtime.py); [tests/test_audit_resolution.py](../tests/test_audit_resolution.py); [codebase-audit/render.py](../codebase-audit/render.py)
-- **Technical details**: Generate compact Markdown from persisted evidence, showing original-finding and post-fix verification snapshots separately. Protect handwritten/externally modified output; check the current Revision rendering receipt and resolution evidence before completion. See [Writing and completion](../codebase-audit/references/runtime-interface.en.md#writing-and-completion).
+- **Technical details**: Generate compact Markdown from persisted evidence, showing original-finding and post-fix verification snapshots separately. Protect handwritten/externally modified output; check the current Revision rendering receipt and resolution evidence before completion. See [Writing and completion](../codebase-audit/references/runtime-interface.en.md#writing-and-completion). v1.13.0 exposes the baseline and available capture time in status and in the registry. Outstanding findings are checked against later verified repairs.
 
 </details>
 

@@ -69,6 +69,8 @@ Task 与运行状态同样只翻译显示层：`pending` 为“待开始”、`i
 
 ## 按需读取
 
+用户询问“现在还剩哪些问题”时，先只读查询既有审计。按问题范围从 Report 与 Findings 定位对应运行，逐个 ID 检查后续修复记录、重新打开记录和实际验证证据。采用最近一次覆盖该问题且证据有效的结论，列出快照日期（如有）、基线和来源链接。原先的 confirmed 已有后续修复验证时，在剩余列表中剔除，并引用该验证。不同范围的更新、文档修改时间或编号顺序均不足以取代旧结论。快照已漂移、记录冲突或缺证据时列为待复核。只查询现状无需启动运行、改状态或重新生成报告。
+
 - 开始或恢复运行时，读取 [references/workflow.md](references/workflow.md)。
 - 生成审计任务时，读取 [references/partitioning.md](references/partitioning.md)。
 - 第一次记录 candidate 或改变 Finding 状态前，读取 [references/finding-contract.md](references/finding-contract.md)。

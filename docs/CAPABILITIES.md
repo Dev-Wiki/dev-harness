@@ -32,12 +32,12 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 
 ## 汇总
 
-仓库 [VERSION](../VERSION) 为 `v1.12.1`，本版明确验证范围与项目门禁的职责分工，并对齐 Runtime 自动执行交接要求，功能数量不变。下表分别统计当前开发版本与本次发布范围，版本内容见 [CHANGELOG](../CHANGELOG.md#v1121--2026-11-09)，发行状态以 [GitHub Releases](https://github.com/Dev-Wiki/dev-harness/releases) 为准。
+当前源码版本由 [VERSION](../VERSION) 维护。v1.13.0 在既有功能项中增加工作树证据分页、只读计划检查和版本交接核对，沿用原有 36 个功能 ID。下表保留上一标签的功能范围供比较。版本内容见[变更日志](../CHANGELOG.md#v1130--2026-11-30)，发行状态见 [GitHub Releases](https://github.com/Dev-Wiki/dev-harness/releases)。
 
 | 版本范围 | 已支持 | 部分支持 | 试验性 | 已弃用 |
 |---|---:|---:|---:|---:|
-| 当前开发版本（v1.12.1） | 36 | 0 | 0 | 0 |
-| 本次发布范围（v1.12.1） | 36 | 0 | 0 | 0 |
+| 当前开发版本（v1.13.0） | 36 | 0 | 0 | 0 |
+| 上一标签范围（v1.12.1） | 36 | 0 | 0 | 0 |
 
 待确认和已移除项不计入已支持数量。分类、任务、页面和测试数量不作为功能数量。
 
@@ -106,7 +106,7 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 - **支持状态**：已支持
 - **适用范围**：需要接入新项目或重新了解现有项目的开发团队
 - **使用入口**：[客户端项目接入](CLIENT_PROJECT_ONBOARDING.md)
-- **使用限制**：不收集依赖和缓存目录；材料不完整时会明确提示，不能据此确认完整项目情况。
+- **使用限制**：Git 工程采用工作树文件清单，非 Git 工程按目录排除规则遍历。证据缺页时须补齐后才能写入。
 - **版本归属**：v1.10.0 起支持
 
 <details>
@@ -114,10 +114,10 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 
 - **功能 ID**：`CTX-001`
 - **版本记录**：已发布：v1.10.0；修正：v1.11.7
-- **工程条件**：可读取的本地仓库，不限内置 Profile；仍排除依赖与缓存目录
+- **工程条件**：可读取的本地工程，不限内置 Profile
 - **验证方式**：自动化测试 + 契约证据
 - **证据**：[tests/test_context_cli.py](../tests/test_context_cli.py)；[tests/test_context_evidence_integrity.py](../tests/test_context_evidence_integrity.py)；[context/SKILL.md](../context/SKILL.md)
-- **技术详情**：`evidence` 输出通用仓库清单、分析字段契约、截断状态和完整文件内容指纹，覆盖 workspace 源码与隐藏工程配置；详细规则见 [Context 契约](../context/SKILL.md)。
+- **技术详情**：`evidence` 输出通用仓库清单、分析字段契约、截断状态和完整文件内容指纹，覆盖 workspace 源码与隐藏工程配置；详细规则见 [Context 契约](../context/SKILL.md)。v1.13.0 采集 Git 已跟踪及未忽略的未跟踪文件，按工作树内容生成指纹。超限清单分批读取，写入前复核各页与整体指纹。
 
 </details>
 
@@ -360,7 +360,7 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 - **版本记录**：首次支持：v1.12.0
 - **验证方式**：契约证据 + 正向场景演练
 - **证据**：[dev-harness-docs/references/capability-maintenance.md](../dev-harness-docs/references/capability-maintenance.md)；[dev-harness-docs/assets/capabilities.template.md](../dev-harness-docs/assets/capabilities.template.md)
-- **技术详情**：在 Agent 工作流中首次全量盘点、逐次增量同步并反复全量复核；记录基线和覆盖范围，核对所有既有 ID，保留待确认或已移除依据；详细规则见 [功能清单维护](../dev-harness-docs/references/capability-maintenance.md)。
+- **技术详情**：在 Agent 工作流中首次全量盘点、逐次增量同步并反复全量复核；记录基线和覆盖范围，核对所有既有 ID，保留待确认或已移除依据；详细规则见 [功能清单维护](../dev-harness-docs/references/capability-maintenance.md)。 收到版本或部署回执时，仅对照各自来源核对清单中的当前值，保留历史盘点基线。
 
 </details>
 
@@ -412,7 +412,7 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 - **工程条件**：已有计划，包括单体 TaskDetails 迁移
 - **验证方式**：契约测试 + 场景验证
 - **证据**：[tests/test_planning_contract.py](../tests/test_planning_contract.py)；[planning/SKILL.md](../planning/SKILL.md)
-- **技术详情**：刷新计划时按 Task ID 合并，保留有效 ID、本地约定和有证据的完成状态；临时快照核对已有 dirty 内容与暂存状态，检查块同时拒绝重复字段和读取错误；详细规则见 [Planning 契约](../planning/SKILL.md)。
+- **技术详情**：刷新计划时按 Task ID 合并，保留有效 ID、本地约定和有证据的完成状态；临时快照核对已有 dirty 内容与暂存状态，检查器报告结构错误和未能自动核实的内容；详细规则见 [Planning 契约](../planning/SKILL.md)。v1.13.0 提供[只读检查器](../planning/check_plan.py)，定位未填模板、任务链接和就绪任务的验收缺口。
 
 </details>
 
@@ -488,7 +488,7 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 - **工程条件**：已存在真实构建或验证入口的项目；无独立构建可记为 N/A
 - **验证方式**：契约测试 + 契约证据
 - **证据**：[tests/test_vnext_contract.py](../tests/test_vnext_contract.py)；[commands/SKILL.md](../commands/SKILL.md)
-- **技术详情**：把仓库真实命令映射为稳定的 `build / test / quick / bugfix / full` 语义入口，支持 Platform / Variant 多记录；单条命令缺口不阻止其他已确认记录写入 HARNESS 人工确认区。新维护的人工区采用带状态的表格，旧列表交接 Runtime 前按证据迁移，并核对唯一用途与 literal argv 限制；详细规则见 [Commands 契约](../commands/SKILL.md)。
+- **技术详情**：把仓库真实命令映射为稳定的 `build / test / quick / bugfix / full` 语义入口，支持 Platform / Variant 多记录；单条命令缺口不阻止其他已确认记录写入 HARNESS 人工确认区。新维护的人工区采用带状态的表格，旧列表交接 Runtime 前按证据迁移，并核对唯一用途与 literal argv 限制；详细规则见 [Commands 契约](../commands/SKILL.md)。 刷新时按适用阶段核对规则冲突。跨轮运行时按最终用例标识核对覆盖。
 
 </details>
 
@@ -908,7 +908,7 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 - **工程条件**：新审计；旧手写产物保留兼容流程
 - **验证方式**：渲染/中断恢复/安装包实测
 - **证据**：[tests/test_codebase_audit_runtime.py](../tests/test_codebase_audit_runtime.py)；[tests/test_audit_resolution.py](../tests/test_audit_resolution.py)；[codebase-audit/render.py](../codebase-audit/render.py)
-- **技术详情**：从持久化证据生成紧凑 Markdown，分别展示原问题与修复后验证快照；保护手写/外部修改的输出，完成前核对当前 Revision 渲染凭据及解决证据；详细规则见 [写入与完成](../codebase-audit/references/runtime-interface.md#写入与完成)。
+- **技术详情**：从持久化证据生成紧凑 Markdown，分别展示原问题与修复后验证快照；保护手写/外部修改的输出，完成前核对当前 Revision 渲染凭据及解决证据；详细规则见 [写入与完成](../codebase-audit/references/runtime-interface.md#写入与完成)。v1.13.0 在查询和登记表中标明基线与可用的快照采集时间，回答剩余问题时核对后续修复证据。
 
 </details>
 

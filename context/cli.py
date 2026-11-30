@@ -5,20 +5,23 @@ import difflib
 import json
 import os
 import re
+import shlex
 import sys
 from itertools import islice
 from pathlib import Path
 
 from context.contracts import ContractIndex, discover_contract_index
-from context.evidence import collect_repository_evidence
+from context.evidence import EvidenceInventory, collect_repository_evidence
 from context.managed import (
     DocumentFormat,
     DocumentSnapshot,
     ManagedDocumentError,
     SECTION_SPECS,
+    SectionSpec,
     atomic_write_document,
     create_document,
     decode_document,
+    encode_document,
     merge_markdown_sections,
     parse_markdown_sections,
     read_document_snapshot,
@@ -35,6 +38,10 @@ from context.platform_profiles import (
     has_harmony_packaging_scripts,
 )
 from context.repo_walk import (
+    source_exists,
+    source_glob,
+    source_is_dir,
+    use_source_tree,
     find_all_matching_files,
     first_matching_file,
     iter_matching_files,
@@ -88,7 +95,7 @@ def discover_template_dir(repo_root: Path | None = None) -> Path:
     if repo_root is not None:
         repo_template_dir = repo_root / "templates" / "context"
         required_templates = [repo_template_dir / file_name for file_name in TEMPLATE_FILES]
-        if all(path.exists() for path in required_templates):
+        if all(source_exists(path) for path in required_templates):
             return repo_template_dir
 
     current = Path(__file__).resolve()
@@ -133,7 +140,7 @@ def detect_build_systems(repo_root: Path) -> list[str]:
         ("*.csproj", ".NET 项目"),
     ]
     for pattern, label in file_markers:
-        matches = list(repo_root.glob(pattern))
+        matches = list(source_glob(repo_root, pattern))
         if matches and label not in build_systems:
             build_systems.append(label)
     return build_systems
@@ -151,20 +158,12 @@ def describe_directory(directory: Path) -> str | None:
     }
     if directory.name in known_roles:
         return known_roles[directory.name]
-    if (directory / "SKILL.md").exists():
+    if source_exists(directory / "SKILL.md"):
         return "Skill 定义与配套资源"
 
     languages = detect_languages(directory)
     if languages:
         return f"{', '.join(languages)} 源码"
-
-    child_files = [path for path in directory.iterdir() if path.is_file()]
-    if child_files:
-        return None
-
-    child_dirs = [path for path in directory.iterdir() if path.is_dir()]
-    if child_dirs:
-        return None
 
     return None
 
@@ -172,7 +171,7 @@ def describe_directory(directory: Path) -> str | None:
 def detect_core_modules(repo_root: Path) -> list[str]:
     modules: list[str] = []
     for child in sorted(repo_root.iterdir()):
-        if not child.is_dir():
+        if not source_is_dir(child):
             continue
         if (
             child.name in SKIP_DIR_NAMES
@@ -188,7 +187,7 @@ def detect_core_modules(repo_root: Path) -> list[str]:
 
 def detect_project_name(repo_root: Path) -> str:
     package_json = repo_root / "package.json"
-    if package_json.exists():
+    if source_exists(package_json):
         try:
             package_data = json.loads(package_json.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
@@ -200,9 +199,9 @@ def detect_project_name(repo_root: Path) -> str:
 
 
 def repo_has_dotnet_solution(repo_root: Path) -> bool:
-    if list(repo_root.glob("*.csproj")):
+    if list(source_glob(repo_root, "*.csproj")):
         return True
-    for path in repo_root.glob("*.sln"):
+    for path in source_glob(repo_root, "*.sln"):
         content = path.read_text(encoding="utf-8", errors="ignore")
         if ".csproj" in content:
             return True
@@ -215,7 +214,7 @@ def detect_usage_steps(repo_root: Path, project_type: str) -> tuple[str, str, st
     run_step = "Unknown"
 
     package_json = repo_root / "package.json"
-    if package_json.exists():
+    if source_exists(package_json):
         try:
             package_data = json.loads(package_json.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
@@ -231,17 +230,17 @@ def detect_usage_steps(repo_root: Path, project_type: str) -> tuple[str, str, st
                 run_step = "npm run dev"
 
     if install_step == "Unknown":
-        if (repo_root / "requirements.txt").exists():
+        if source_exists(repo_root / "requirements.txt"):
             install_step = "python -m pip install -r requirements.txt"
-        elif (repo_root / "pyproject.toml").exists():
+        elif source_exists(repo_root / "pyproject.toml"):
             install_step = "python -m pip install -e ."
 
     if build_step == "Unknown":
-        if (repo_root / "Makefile").exists():
+        if source_exists(repo_root / "Makefile"):
             build_step = "make"
-        elif (repo_root / "Cargo.toml").exists():
+        elif source_exists(repo_root / "Cargo.toml"):
             build_step = "cargo build"
-        elif (repo_root / "go.mod").exists():
+        elif source_exists(repo_root / "go.mod"):
             build_step = "go build ./..."
         elif project_type == "WPF":
             build_step = get_wpf_build_command(repo_root)
@@ -253,15 +252,15 @@ def detect_usage_steps(repo_root: Path, project_type: str) -> tuple[str, str, st
             build_step = get_qt_build_command(repo_root)
         elif has_harmony_packaging_scripts(repo_root):
             build_step = get_harmony_build_command(repo_root)
-        elif (repo_root / "hvigorfile.ts").exists() or (repo_root / "hvigorfile.js").exists():
+        elif source_exists(repo_root / "hvigorfile.ts") or source_exists(repo_root / "hvigorfile.js"):
             build_step = get_harmony_build_command(repo_root)
         elif repo_has_dotnet_solution(repo_root):
             build_step = "dotnet build"
         elif (
-            (repo_root / "requirements.txt").exists()
-            and not (repo_root / "pyproject.toml").exists()
-            and not (repo_root / "setup.py").exists()
-            and not (repo_root / "setup.cfg").exists()
+            source_exists(repo_root / "requirements.txt")
+            and not source_exists(repo_root / "pyproject.toml")
+            and not source_exists(repo_root / "setup.py")
+            and not source_exists(repo_root / "setup.cfg")
         ):
             build_step = "N/A（项目无独立编译或打包步骤）"
 
@@ -284,9 +283,9 @@ def detect_validation_commands(repo_root: Path, project_type: str, build_step: s
 
 def detect_test_command(repo_root: Path, project_type: str, quick_step: str) -> str:
     """返回有证据支持的通用测试候选，不臆造工具链入口。"""
-    if project_type == "FastAPI" and (repo_root / "tests").is_dir():
+    if project_type == "FastAPI" and source_is_dir(repo_root / "tests"):
         return "python -m pytest -q"
-    if project_type == "Qt" and (repo_root / "CMakeLists.txt").exists():
+    if project_type == "Qt" and source_exists(repo_root / "CMakeLists.txt"):
         return quick_step if quick_step.startswith("ctest ") else "Unknown"
     if project_type == "Harmony":
         return "device-required"
@@ -306,13 +305,47 @@ def is_wsl_host() -> bool:
     return "microsoft" in content or "wsl" in content
 
 
-def detect_build_bootstrap(repo_root: Path, project_type: str, build_step: str) -> str:
+def project_terminal(repo_root: Path, build_step: str) -> str | None:
+    """Prefer the human command contract, then the actual build entry's interpreter."""
+    harness = repo_root / "HARNESS.md"
+    if source_exists(harness) and harness.is_file() and not harness.is_symlink():
+        try:
+            document, _ = decode_document(harness.read_bytes())
+            section = SectionSpec("manual", 2, "已确认命令（人工维护）", ("已确认命令", "Confirmed commands"))
+            manual = parse_markdown_sections(document, (section,))["manual"].body
+        except ManagedDocumentError:
+            manual = ""
+        declaration = re.search(r"(?im)^(?:适用环境(?:为|是|[：:])|(?:Supported|Required) environment:)\s*(.+)$", manual)
+        if declaration:
+            terminal = re.match(r"(Linux|Windows|macOS)[、,， /]+(Bash|zsh|PowerShell|cmd)\b", declaration[1], re.I)
+            if terminal:
+                return f"{terminal[1]} / {terminal[2]}（见 HARNESS.md 已确认命令）"
+            return "见 HARNESS.md 已确认命令中的适用环境"
+    try:
+        command = shlex.split(build_step)
+    except ValueError:
+        return None
+    if command:
+        entry = Path(command[0])
+        if not entry.is_absolute() and ".." not in entry.parts and repo_root / entry in iter_matching_files(repo_root, entry.name):
+            with (repo_root / entry).open("rb") as stream:
+                shebang = stream.readline(256).rstrip()
+            shell = re.fullmatch(rb"#!\s*/(?:usr/bin/env\s+|(?:usr/)?bin/)(bash|sh|zsh|pwsh)(?:\s+.*)?", shebang)
+            if shell:
+                return f"{shell[1].decode('ascii')}（见 `{entry.as_posix()}` 的解释器声明）"
+    return None
+
+
+def detect_build_bootstrap(
+    repo_root: Path, project_type: str, build_step: str, terminal_claim: str | None = None
+) -> str:
     lines = [
         "- **WorkingDirectory**（工作目录）：仓库根目录",
     ]
 
+    terminal = project_terminal(repo_root, build_step) or terminal_claim
     if project_type in {"WPF", "Win32"}:
-        lines.append("- **RecommendedTerminal**（建议终端）：Windows PowerShell 7 或 cmd")
+        terminal = terminal or "Windows PowerShell 7 或 cmd"
         if is_wsl_host():
             lines.append("- **CanRunBuildHere**（当前环境能否构建）：no")
             lines.append("- **Reason**（原因）：当前宿主是 WSL，Windows 客户端编译链容易受路径、SDK、MSBuild 发现和子进程语义影响")
@@ -333,25 +366,25 @@ def detect_build_bootstrap(repo_root: Path, project_type: str, build_step: str) 
             if first_matching_file(repo_root, "*.vcxproj"):
                 lines.append("- **Evidence**（证据）：检测到 `.vcxproj`，需要 Windows 原生 MSBuild 工具链")
     elif project_type == "Harmony":
-        lines.append("- **RecommendedTerminal**（建议终端）：项目约定的本机 shell；Windows 下优先 PowerShell/cmd")
+        terminal = terminal or "项目约定的本机 shell"
         lines.append("- **CanRunBuildHere**（当前环境能否构建）：unknown")
         lines.append("- **Preflight**（执行前检查）：`ohpm --version`；`hvigorw --version`；确认 DevEco / hvigor / ohpm 与签名配置")
     elif project_type == "Qt":
-        lines.append("- **RecommendedTerminal**（建议终端）：已加载 Qt/CMake 工具链环境的终端")
+        terminal = terminal or "已加载 Qt/CMake 工具链环境的终端"
         lines.append("- **CanRunBuildHere**（当前环境能否构建）：unknown")
         lines.append("- **Preflight**（执行前检查）：`cmake --version`；`ctest --version`；确认 Qt Kit、生成器和 build preset")
     elif project_type == "FastAPI":
-        lines.append("- **RecommendedTerminal**（建议终端）：项目 Python 虚拟环境中的 shell")
+        terminal = terminal or "项目 Python 虚拟环境中的 shell"
         lines.append("- **CanRunBuildHere**（当前环境能否构建）：unknown")
         lines.append("- **Preflight**（执行前检查）：`python --version`；确认已安装运行依赖与测试依赖")
-        if (repo_root / "requirements.txt").exists():
+        if source_exists(repo_root / "requirements.txt"):
             lines.append("- **Evidence**（证据）：`requirements.txt` 定义运行依赖")
-        if (repo_root / "requirements-dev.txt").exists():
+        if source_exists(repo_root / "requirements-dev.txt"):
             lines.append("- **Evidence**（证据）：`requirements-dev.txt` 定义测试或开发依赖")
     else:
-        lines.append("- **RecommendedTerminal**（建议终端）：PowerShell（Windows）或项目兼容 shell")
         lines.append("- **CanRunBuildHere**（当前环境能否构建）：unknown")
 
+    lines.insert(1, f"- **RecommendedTerminal**（建议终端）：{terminal or 'Unknown'}")
     if build_step == "Unknown":
         lines.append("- **MissingCommands**（缺失命令）：build 命令缺失，不能启动编译")
     elif build_step.startswith("N/A"):
@@ -377,7 +410,7 @@ def detect_restricted_areas(repo_root: Path) -> list[str]:
         ("node_modules", "已安装的第三方依赖"),
         (".git", "版本控制元数据"),
     ]:
-        if (repo_root / candidate).exists():
+        if source_exists(repo_root / candidate):
             restricted.append(f"{candidate}: {description}")
     return restricted or ["Unknown"]
 
@@ -412,7 +445,7 @@ def detect_native_bridge_info(repo_root: Path) -> tuple[bool, list[str]]:
 def detect_shared_cpp_core_info(repo_root: Path) -> tuple[bool, list[str]]:
     markers: list[str] = []
     cmake_file = repo_root / "CMakeLists.txt"
-    if cmake_file.exists():
+    if source_exists(cmake_file):
         content = cmake_file.read_text(encoding="utf-8", errors="ignore")
         if "add_library" in content:
             markers.append("CMake add_library")
@@ -465,10 +498,10 @@ def detect_language_framework_summary(repo_root: Path, project_type: str, langua
 
 def detect_architecture_pattern(repo_root: Path, project_type: str) -> str:
     if project_type == "FastAPI":
-        if (repo_root / "app" / "routers").is_dir():
+        if source_is_dir(repo_root / "app" / "routers"):
             return "FastAPI 模块化服务"
         return "FastAPI 服务"
-    if first_matching_file(repo_root, "*ViewModel.cs") or (repo_root / "ViewModel").exists():
+    if first_matching_file(repo_root, "*ViewModel.cs") or source_exists(repo_root / "ViewModel"):
         return "MVVM"
     return "Unknown"
 
@@ -487,7 +520,7 @@ def detect_sdk_call_chain(repo_root: Path) -> str:
         entry = find_fastapi_entry(repo_root)
         parts = [relative_display(entry, repo_root) if entry else "ASGI 入口"]
         for candidate in ("app/routers", "app/services", "app/core"):
-            if (repo_root / candidate).is_dir():
+            if source_is_dir(repo_root / candidate):
                 parts.append(candidate)
         return " -> ".join(parts)
 
@@ -641,8 +674,11 @@ def detect_style_anchors(repo_root: Path) -> str:
                 if len(anchors) >= MAX_STYLE_ANCHOR_FILES:
                     break
     elif repo_has_suffix(repo_root, ".ts") or repo_has_suffix(repo_root, ".tsx"):
-        for pattern in ("**/src/**/*.ts", "**/src/**/*.tsx"):
-            for path in sorted(repo_root.glob(pattern)):
+        for suffix in (".ts", ".tsx"):
+            for path in sorted(
+                p for p in iter_walk_files(repo_root)
+                if p.suffix == suffix and "src" in p.relative_to(repo_root).parts[:-1]
+            ):
                 try:
                     add_path(path)
                 except OSError:
@@ -883,11 +919,11 @@ def merge_high_risk_files(semantic_value: str, detected_value: str) -> str:
 def detect_feature_paths(repo_root: Path) -> str:
     suggestions: list[str] = []
     if detect_project_type(repo_root) == "FastAPI":
-        if (repo_root / "app" / "routers").is_dir():
+        if source_is_dir(repo_root / "app" / "routers"):
             suggestions.append("1. 在 `app/routers/` 的既有边界内新增或扩展 HTTP 路由")
-        if (repo_root / "app" / "services").is_dir():
+        if source_is_dir(repo_root / "app" / "services"):
             suggestions.append("2. 将业务逻辑放入 `app/services/`，避免堆积在路由处理函数")
-        if (repo_root / "tests").is_dir():
+        if source_is_dir(repo_root / "tests"):
             suggestions.append("3. 在 `tests/` 增加对应路由、服务或回归测试")
         return "\n".join(suggestions) if suggestions else "Unknown"
     if first_matching_file(repo_root, "*Service.cs"):
@@ -967,9 +1003,9 @@ def detect_exploration_suggestions(repo_root: Path) -> str:
         entry = find_fastapi_entry(repo_root)
         if entry:
             suggestions.append(f"1. 先读 `{relative_display(entry, repo_root)}`，确认 lifespan、middleware 和 router 注册顺序")
-        if (repo_root / "app" / "routers").is_dir():
+        if source_is_dir(repo_root / "app" / "routers"):
             suggestions.append("2. 从 `app/routers/` 的 HTTP 入口追到 service/core 层，再定位数据或外部集成边界")
-        if (repo_root / "tests").is_dir():
+        if source_is_dir(repo_root / "tests"):
             suggestions.append("3. 修改前在 `tests/` 查找同路由或同服务的现有回归覆盖")
         return "\n".join(suggestions)
     callback_file = first_matching_file(repo_root, "AppUICallback.cs", "*Callback*.cs")
@@ -1004,7 +1040,7 @@ def detect_nativebridge_signals(repo_root: Path) -> list[str]:
         if entry:
             signals.append(f"`{relative_display(entry, repo_root)}`：FastAPI ASGI 应用入口")
         for candidate, label in (("app/routers", "路由层"), ("app/services", "服务层"), ("app/core", "核心基础设施层")):
-            if (repo_root / candidate).is_dir():
+            if source_is_dir(repo_root / candidate):
                 signals.append(f"`{candidate}`：FastAPI {label}候选")
 
     for path in islice(iter_matching_files(repo_root, "*.vcxproj"), 3):
@@ -1256,6 +1292,12 @@ def render_harness(
 
 
 def generate_context_files(repo_root: Path, analysis: SemanticAnalysis | None = None) -> dict[str, str]:
+    inventory = EvidenceInventory.read(repo_root)
+    with use_source_tree(inventory.root, inventory.files):
+        return _render_context_files(inventory.root, analysis)
+
+
+def _render_context_files(repo_root: Path, analysis: SemanticAnalysis | None) -> dict[str, str]:
     project_name = detect_project_name(repo_root)
     contract_index = discover_contract_index(repo_root)
     languages = detect_languages(repo_root)
@@ -1330,7 +1372,10 @@ def generate_context_files(repo_root: Path, analysis: SemanticAnalysis | None = 
         high_risk_directories = analysis.items("high_risk_directories", high_risk_directories)
         auto_detected_candidates_list = analysis.items("auto_detected_candidates", auto_detected_candidates_list)
 
-    build_bootstrap = detect_build_bootstrap(repo_root, project_type, build_step)
+    terminal = None
+    if analysis is not None and "recommended_terminal" in analysis.provided_claims:
+        terminal = analysis.claim("recommended_terminal", "Unknown")
+    build_bootstrap = detect_build_bootstrap(repo_root, project_type, build_step, terminal)
     manual_review_items_list = detect_manual_review_items(
         repo_root,
         build_step,
@@ -1483,7 +1528,45 @@ def prompt_overwrite_action(file_name: str) -> str:
         print("输入无效，请输入 y、n、all、none 或 quit。")
 
 
-def write_initial_context_files(repo_root: Path, generated_files: dict[str, str], force: bool = False) -> int:
+class WriteGuard:
+    """Compare untouched inputs with the same snapshot used to validate the analysis."""
+
+    def __init__(self, root: Path, fingerprint: str):
+        self.root = root
+        self.fingerprint = fingerprint
+        self.baseline: dict[Path, str] = {}
+        self.submodules: dict[str, dict[str, str | None]] = {}
+        self.written: dict[Path, bytes] = {}
+
+    def check(self) -> None:
+        inventory = EvidenceInventory.read(self.root)
+        current: dict[Path, str] = {}
+        fingerprint, _ = inventory.snapshot(current)
+        if not self.written:
+            unchanged = fingerprint == self.fingerprint
+            self.baseline = current
+            self.submodules = inventory.submodules
+        else:
+            unchanged = inventory.submodules == self.submodules
+            for path, expected in self.written.items():
+                current.pop(path, None)
+                snapshot = read_document_snapshot(path)
+                if snapshot is None or snapshot.raw != expected:
+                    raise ManagedDocumentError(f"{path.name} 在写入后被修改，请重新核对")
+            unchanged = unchanged and current == self.baseline
+        if not unchanged:
+            raise SemanticAnalysisError("repository evidence fingerprint changed; collect evidence and analyze again")
+
+    def wrote(self, path: Path, raw: bytes) -> None:
+        self.written[path] = raw
+        self.baseline.pop(path, None)
+        self.check()
+
+
+def write_initial_context_files(
+    repo_root: Path, generated_files: dict[str, str], force: bool = False,
+    *, guard: WriteGuard | None = None,
+) -> int:
     differing_files: list[str] = []
     created_files: list[str] = []
     unchanged_files: list[str] = []
@@ -1510,12 +1593,16 @@ def write_initial_context_files(repo_root: Path, generated_files: dict[str, str]
 
         differing_files.append(file_name)
 
+    if guard is not None:
+        guard.check()
     for file_name, target_path, generated_bytes in missing:
         try:
             create_document(target_path, generated_bytes)
         except (ManagedDocumentError, OSError) as exc:
             print(f"错误：无法初始化 {file_name}：{exc}")
             return 1
+        if guard is not None:
+            guard.wrote(target_path, generated_bytes)
         created_files.append(file_name)
 
     if created_files:
@@ -1540,7 +1627,10 @@ def write_initial_context_files(repo_root: Path, generated_files: dict[str, str]
     return 2
 
 
-def refresh_context_files(repo_root: Path, generated_files: dict[str, str], force: bool = False) -> int:
+def refresh_context_files(
+    repo_root: Path, generated_files: dict[str, str], force: bool = False,
+    *, guard: WriteGuard | None = None,
+) -> int:
     pending: list[tuple[str, Path, str, DocumentFormat, list[str], str, DocumentSnapshot]] = []
     missing: list[tuple[str, Path, bytes]] = []
     errors: list[tuple[str, str]] = []
@@ -1583,6 +1673,8 @@ def refresh_context_files(repo_root: Path, generated_files: dict[str, str], forc
         return 1
 
     if not force and not interactive and (missing or pending):
+        if guard is not None:
+            guard.check()
         if missing:
             print("检测到缺失的上下文文件：")
             for file_name, _, _ in missing:
@@ -1597,24 +1689,15 @@ def refresh_context_files(repo_root: Path, generated_files: dict[str, str], forc
         print("当前仅预览；请使用 --force 重新运行以创建缺失文件并应用固定章节更新。")
         return 2
 
-    for file_name, target_path, content in missing:
-        try:
-            create_document(target_path, content)
-        except (ManagedDocumentError, OSError) as exc:
-            print(f"错误：无法创建 {file_name}：{exc}")
-            return 1
-        print(f"已创建：{file_name}")
-
-    if not pending:
-        return 0
-
-    print("检测到固定章节更新：")
+    if pending:
+        print("检测到固定章节更新：")
     for file_name, _, _, _, changed_ids, _, _ in pending:
         print(f"- {file_name}: {', '.join(changed_ids)}")
 
-    updated: list[str] = []
+    approved: list[tuple[str, Path, str, DocumentFormat, DocumentSnapshot]] = []
     skipped: list[str] = []
     interactive_mode = "ask"
+    quit_requested = False
     for file_name, target_path, merged, document_format, _, diff_text, snapshot in pending:
         print(f"--- 章节差异开始：{file_name} ---")
         print(diff_text)
@@ -1625,9 +1708,12 @@ def refresh_context_files(repo_root: Path, generated_files: dict[str, str], forc
             action = "no"
         else:
             action = prompt_overwrite_action(file_name)
+            if guard is not None:
+                guard.check()
         if action == "quit":
             print(f"已按要求退出，未修改：{file_name}")
-            return 130
+            quit_requested = True
+            break
         if action == "all":
             interactive_mode = "all"
             action = "yes"
@@ -1635,17 +1721,35 @@ def refresh_context_files(repo_root: Path, generated_files: dict[str, str], forc
             interactive_mode = "none"
             action = "no"
         if action == "yes":
-            try:
-                atomic_write_document(target_path, merged, document_format, expected_snapshot=snapshot)
-            except (ManagedDocumentError, OSError) as exc:
-                print(f"错误：无法刷新 {file_name}：{exc}")
-                return 1
-            updated.append(file_name)
-            print(f"已更新固定章节：{file_name}")
+            approved.append((file_name, target_path, merged, document_format, snapshot))
         else:
             skipped.append(file_name)
             print(f"已跳过：{file_name}")
 
+    # User confirmation may take time. Recheck the whole evidence scope before
+    # the batch makes its first intentional change to that same working tree.
+    if guard is not None:
+        guard.check()
+    for file_name, target_path, content in missing:
+        try:
+            create_document(target_path, content)
+        except (ManagedDocumentError, OSError) as exc:
+            print(f"错误：无法创建 {file_name}：{exc}")
+            return 1
+        print(f"已创建：{file_name}")
+        if guard is not None:
+            guard.wrote(target_path, content)
+    for file_name, target_path, merged, document_format, snapshot in approved:
+        try:
+            atomic_write_document(target_path, merged, document_format, expected_snapshot=snapshot)
+        except (ManagedDocumentError, OSError) as exc:
+            print(f"错误：无法刷新 {file_name}：{exc}")
+            return 1
+        print(f"已更新固定章节：{file_name}")
+        if guard is not None:
+            guard.wrote(target_path, encode_document(merged, document_format))
+    if quit_requested:
+        return 130
     return 2 if skipped else 0
 
 
@@ -1655,6 +1759,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     evidence_parser = subparsers.add_parser("evidence", help="以 JSON 收集不依赖框架的仓库证据")
     evidence_parser.add_argument("repo_path", type=Path, help="目标仓库根目录")
+    evidence_parser.add_argument("--page", type=int, help="读取指定证据分区和内容指纹，从 1 开始")
 
     scan_parser = subparsers.add_parser("scan", help="扫描仓库并生成上下文文件")
     scan_parser.add_argument("repo_path", type=Path, help="目标仓库根目录")
@@ -1678,32 +1783,36 @@ def main(argv: list[str] | None = None) -> int:
         print(f"错误：仓库路径不存在或不是目录：{repo_root}")
         return 1
 
-    if args.command == "evidence":
-        evidence = collect_repository_evidence(repo_root)
-        print(json.dumps(evidence, ensure_ascii=False, indent=2, sort_keys=True))
-        if evidence["truncated"]:
-            print("错误：仓库证据已被截断；请缩小扫描范围或提高扫描上限。", file=sys.stderr)
-            return 2
-        return 0
-
-    analysis = None
-    if args.analysis is not None:
-        try:
-            analysis = load_semantic_analysis(args.analysis.resolve(), repo_root)
-        except SemanticAnalysisError as exc:
-            print(f"错误：AI 语义分析无效：{exc}")
-            return 1
-
+    guard = None
     try:
+        if args.command == "evidence":
+            evidence = collect_repository_evidence(repo_root, page=args.page)
+            print(json.dumps(evidence, ensure_ascii=False, indent=2, sort_keys=True))
+            if evidence["truncated"] and args.page is None:
+                print(f"仓库证据分为 {evidence['page_count']} 页；请逐页运行 evidence <repo-path> --page N。", file=sys.stderr)
+                return 2
+            return 0
+        analysis = None
+        if args.analysis is not None:
+            analysis = load_semantic_analysis(args.analysis.resolve(), repo_root)
+            fingerprint = analysis.fingerprint
+        else:
+            inventory = EvidenceInventory.read(repo_root)
+            if inventory.page_count > 1:
+                raise SemanticAnalysisError(f"仓库证据分为 {inventory.page_count} 页，请逐页核对并提供 --analysis。")
+            fingerprint, _ = inventory.snapshot()
+
+        guard = WriteGuard(repo_root, fingerprint)
         generated_files = generate_context_files(repo_root, analysis=analysis)
-    except (ManagedDocumentError, FileNotFoundError, UnicodeError) as exc:
-        print(f"错误：Context 模板无效：{exc}")
-        return 1
-    if args.command == "scan":
-        return write_initial_context_files(repo_root, generated_files, force=args.force)
-    if args.command == "refresh":
-        return refresh_context_files(repo_root, generated_files, force=args.force)
-    parser.error("未知命令")
+        writer = write_initial_context_files if args.command == "scan" else refresh_context_files
+        result = writer(repo_root, generated_files, force=args.force, guard=guard)
+    except (ValueError, OSError) as exc:
+        print(f"错误：Context 无法完成：{exc}", file=sys.stderr if args.command == "evidence" else sys.stdout)
+        result = 1
+    if result == 1 and guard is not None and guard.written:
+        print("本批已写入以下文件，请保留当前内容并重新采集证据：" +
+              "、".join(path.name for path in guard.written))
+    return result
 
 
 def cli_main() -> int:
