@@ -1,6 +1,6 @@
 ---
 name: dev-harness-codebase-audit
-description: Use when a user-owned or explicitly authorized repository needs a systematic engineering-quality, correctness, and cross-module consistency audit across modules or sessions, with canonical Context as input, durable audit state, verified findings, drift detection, and mandatory cross-module reconciliation; not for penetration testing or offensive security workflows
+description: Use when a user-owned or explicitly authorized repository needs a systematic engineering-quality, correctness, and cross-module consistency audit across modules or sessions, with canonical Context as input, durable audit state, verified findings, drift detection, mandatory cross-module reconciliation, and completed-run archival and handoff. Excludes penetration testing or offensive security workflows
 ---
 
 # dev-harness-codebase-audit
@@ -118,7 +118,7 @@ preflight → snapshot → dynamic partition → task execution
 - `results/Axx.md`（既有 `Axx-*.md` 保留）：对应 Task 的检查范围、candidate、反证、证据缺口和跨模块输入。
 - `Report.md`：当前快照下的开发者总览，聚合 Findings 和 Cross-module 结论。
 
-各文档必须互相链接。详细证据只维护在 Finding 或 Task Result 的权威位置，其他文档链接过去，不复制正文。历史由 Git 承担；V1 不创建按时间滚动的归档副本。
+各文档必须互相链接。详细证据维护在 Finding 或 Task Result 的权威位置。结构化审计交接新一轮前，用 `runtime.py handoff --repo <repo> --run-id <旧轮> --next-run-id <新轮>` 预览文件、附件及指向旧内容的入链。核实后加 `--apply`，旧快照保存在原审计根的 `archive/<旧轮>/`，固定入口交由指定新轮维护。再以新 ID 初始化并渲染，可重新从 A01 编列任务。沿用旧 Finding ID 时核对同一根因并从原确认记录导入。详见[审计交接](references/runtime-interface.md#handoff)。
 
 结构化模式从 Git 私有状态单向渲染，禁止同时手改生成文件和 JSON 形成双源；快照全表只生成在 Dashboard，其他文档保留 Snapshot ID 和链接。
 

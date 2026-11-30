@@ -104,7 +104,7 @@ confirmed → stale → confirmed | rejected
 
 原问题的 `snapshot` 是历史证据快照，`resolution.snapshot` 是修复后验证快照，两者必须不同。缺少原 Git 私有状态时报告来源证据缺口，不伪造历史确认记录。字段示例见 [runtime-interface.md](runtime-interface.md)。
 
-`previous_status` 与 `stale_reason` 由运行时记录，普通 Finding 输入不得设置。解决问题时不得删改原确认依据；修复后证据只写入 `resolution`。已有旧报告仍受覆盖保护：新快照建立前按项目授权完成保留与迁移，或继续采用既有手写维护流程；不能通过删除旧报告来让 renderer 通过。
+`previous_status` 与 `stale_reason` 由运行时记录，普通 Finding 输入不得设置。解决问题时不得删改原确认依据；修复后证据只写入 `resolution`。结构化旧轮使用[审计交接](runtime-interface.md#handoff)核对收据并保留归档；手写产物由原文档维护者迁移。删除旧报告不能代替交接。
 
 ## 交接内容
 

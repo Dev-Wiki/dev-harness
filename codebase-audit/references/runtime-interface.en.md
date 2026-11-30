@@ -101,3 +101,20 @@ A post-repair run imports the original issue first, then submits validation resu
 Output is restricted to `<docs-root>/audit/**`. Byte-identical generated files are not rewritten. Each file is replaced atomically. Private `rendered.json` stores hashes and the rendered Revision so interruption can be retried. The output set is not a cross-file atomic transaction; failure yields no completion receipt for the current Revision.
 
 The renderer refuses to overwrite differing handwritten documents, other runs' artifacts, or externally modified outputs from the current run. Read existing artifacts and maintain them incrementally under the established templates, or explicitly preserve and migrate them before enabling generation. Do not delete user audit documents to make rendering pass. An older resumed run without document metadata can continue its handwritten workflow; the old API does not force migration.
+
+<a id="handoff"></a>
+
+## Transfer a completed run to a successor
+
+Before initializing the successor, choose its new ID and preview the transfer in the predecessor's worktree.
+
+```bash
+python <runtime> handoff --repo <repo> --run-id first --next-run-id second
+python <runtime> handoff --repo <repo> --run-id first --next-run-id second --apply
+```
+
+The predecessor must be completed with its final render receipt. Preview is read-only. It lists generated documents, evidence, the archive destination, and Markdown links that would change meaning. Git-visible .md, .mdx and .markdown files are checked across the repository, including independent audit roots and old archives. Migrate historical deep links to the reported destinations under the relevant documentation owner's authorization. Plain links to Report, Dashboard and Findings remain current navigation. Separately check links in external systems, ignored documents, scripts or custom Markdown extensions. An edited or handwritten report, missing receipt, or archive collision requires reconciling ownership before publication.
+
+The archive is written under `<docs-root>/audit/archive/<predecessor>/`. Linked local evidence within this audit root and structured Finding evidence paths are included. Add `--evidence evidence/trace.json` on both commands for an unlinked attachment. Markdown links to source files outside the audit root are rebased. Manually supplied evidence also stays at its original location. Generated documents and Git private state must reside on the same filesystem for atomic file transfer. Preview reports a split-volume worktree before archival. The archive is verified before the old generated tasks and results are retired. The three fixed entry points link to history until the successor renders its own files. Its report retains a link to the previous report.
+
+Use an unused successor ID, initialize it in the same documentation root, then follow the usual batch and render steps. Task IDs can restart at A01. Previously registered Finding IDs retain their identity across this chain: import an actual historical confirmed Finding using `source_run_id` before revalidation. A distinct finding receives a new ID. Preserve the private state and render receipts in this Git worktree for resolution and recovery. If interrupted, retry the same handoff with the original IDs; a conflicting edit is preserved and reported. Archival never asserts that old findings were reverified or authorizes cleanup of an old Run.

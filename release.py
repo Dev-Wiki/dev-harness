@@ -38,6 +38,8 @@ def _release_readme(version: str) -> str:
 升级时替换对应的 `dev-harness-*` 文件夹，保留自己修改过的内容和其他 Skill。
 完成后重新加载宿主的 Skill 列表。
 
+如果宿主从 `~/.agents/skills/` 加载 Skill，将解压的目录直接复制到这里。Windows 和 WSL 各有自己的用户主目录，两端使用时各复制一份。
+
 建议复制全部 Skill。单独安装 `dev-harness-codebase-audit` 时，需同时复制
 `dev-harness-context`；单独安装 `dev-harness-auto-fix` 时，需同时复制
 `dev-harness-git-workflow`。
@@ -45,7 +47,7 @@ def _release_readme(version: str) -> str:
 ## 使用
 
 在 AI 工具中按名称调用 Skill，具体流程见各目录的 `SKILL.md`。
-Context、Planning、Auto Fix 和 Codebase Audit 的运行脚本需要 Python 3，Git 工作区操作需要 Git。
+Context、Planning、Auto Fix 和 Codebase Audit 的运行脚本，以及 Docs 的清理预览脚本，均使用 Python 3。读取 Git 工作树时还需要 Git。
 Python 脚本是 Skill 的运行资源，请与模板和参考资料一并保留。
 
 版本信息见 `VERSION`，版本变化见 `CHANGELOG.md` 或 `CHANGELOG.en.md`。
@@ -79,6 +81,8 @@ configured skills directory. The resulting path should look like
 For upgrades, preserve custom changes before replacing the corresponding skill
 folders, keep unrelated skills, and reload the host's skill list.
 
+If your host loads skills from `~/.agents/skills/`, copy the extracted folders there. Windows and WSL have separate home directories, so copy the folders into each profile when using both.
+
 Copying all eight skills is recommended. If copying individual skills, include
 `dev-harness-context` with `dev-harness-codebase-audit`, and include
 `dev-harness-git-workflow` with `dev-harness-auto-fix`.
@@ -93,8 +97,8 @@ Use dev-harness-auto-fix in fix mode for this bug: <description>. Write the repo
 Use dev-harness-codebase-audit to audit this repository. Write all audit artifacts in English only.
 ```
 
-See each skill's `SKILL.md` for its contract. Context, Planning, Auto Fix, and Codebase Audit
-require Python 3 at runtime; Git workspace operations require Git. Keep the runtime
+See each skill's `SKILL.md` for its contract. The scripts for Context, Planning, Auto Fix, Codebase Audit,
+and the Docs retention preview use Python 3. Working-tree operations also require Git. Keep the runtime
 scripts, templates, and references with their skill folders.
 
 English report requests do not enable fully English project contracts. Context

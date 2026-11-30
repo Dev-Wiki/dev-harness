@@ -109,3 +109,5 @@ Runtime records `previous_status` and `stale_reason`; normal Finding inputs must
 ## Handoff contents
 
 A handoff contains only Finding ID, Claim, Snapshot, Evidence, impact, checked counter-evidence, verification gaps, suggested acceptance, and the target Skill. It does not automatically authorize code repair, planning, document changes, command configuration, commit, or PR creation.
+
+For receipted structured output, use [audit handoff](runtime-interface.en.md#handoff) before starting the successor. Retain the original private state for resolution-source validation.

@@ -17,6 +17,7 @@ import sys
 import tempfile
 from collections import Counter
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path, PureWindowsPath
 from typing import Any, Mapping, NamedTuple, Sequence
 
@@ -576,7 +577,7 @@ def validate_finding(
 
 
 def _state_path(repo: Path, run_id: str) -> Path:
-    if not RUN_ID_PATTERN.fullmatch(run_id):
+    if run_id in {".", ".."} or not RUN_ID_PATTERN.fullmatch(run_id):
         raise ValueError("run_id may contain only letters, digits, dot, underscore, and dash")
     relative = _git(
         repo,
@@ -587,6 +588,8 @@ def _state_path(repo: Path, run_id: str) -> Path:
     path = Path(relative)
     if not path.is_absolute():
         path = repo / path
+    if any(node.is_symlink() for node in (path, path.parent, path.parent.parent, path.parent.parent.parent)):
+        raise OutputPathError("Git-private audit state may not use symlinks")
     return path.resolve()
 
 
@@ -608,34 +611,37 @@ class AuditStateStore:
     ) -> "AuditStateStore":
         root = _git_root(Path(repo).resolve())
         store = cls(root, _state_path(root, run_id))
-        if store.path.exists():
-            state = store.load()
-            if state.get("RunId") != run_id:
-                raise StateTransitionError("existing audit state does not match run_id")
-            expected_scope = _normalize_scope(scope)
-            snapshot = state["AuditSnapshot"]
-            selected_docs = resolve_docs_root(root, docs_root).relative_to(root).as_posix()
-            if snapshot["scope"] != expected_scope or snapshot["docs_root"] != selected_docs:
-                raise StateTransitionError("existing audit state has a different scope or docs root")
-            store.verify_workspace(context_fingerprint)
-            return store
+        handoff = _sibling("handoff")
+        selected_docs = resolve_docs_root(root, docs_root).relative_to(root).as_posix()
+        with handoff.registry_lock(store):
+            handoff.check_run_reservation(store, run_id, selected_docs)
+            if store.path.exists():
+                state = store.load()
+                if state.get("RunId") != run_id:
+                    raise StateTransitionError("existing audit state does not match run_id")
+                expected_scope = _normalize_scope(scope)
+                snapshot = state["AuditSnapshot"]
+                if snapshot["scope"] != expected_scope or snapshot["docs_root"] != selected_docs:
+                    raise StateTransitionError("existing audit state has a different scope or docs root")
+                store.verify_workspace(context_fingerprint)
+                return store
 
-        snapshot = create_audit_snapshot(root, context_fingerprint, scope, docs_root)
-        store._write(
-            {
-                "SchemaVersion": SCHEMA_VERSION,
-                "RunId": run_id,
-                "Status": "ACTIVE",
-                "NeedsReverification": False,
-                "StaleReasons": [],
-                "AuditSnapshot": snapshot,
-                "Tasks": {},
-                "Findings": {},
-                "CrossModuleReview": {"Status": "pending"},
-                "Revision": 0,
-            }
-        )
-        return store
+            snapshot = create_audit_snapshot(root, context_fingerprint, scope, docs_root)
+            store._write(
+                {
+                    "SchemaVersion": SCHEMA_VERSION,
+                    "RunId": run_id,
+                    "Status": "ACTIVE",
+                    "NeedsReverification": False,
+                    "StaleReasons": [],
+                    "AuditSnapshot": snapshot,
+                    "Tasks": {},
+                    "Findings": {},
+                    "CrossModuleReview": {"Status": "pending"},
+                    "Revision": 0,
+                }
+            )
+            return store
 
     @classmethod
     def resume(
@@ -874,6 +880,19 @@ class AuditStateStore:
             raise FindingValidationError("finding id is required")
         existing = state["Findings"].get(finding_id, {})
         source_run = patch.get("source_run_id")
+        if not existing:
+            handoff = _sibling("handoff")
+            owner = handoff.read_json(handoff.control_file(self, state, "json"))
+            previous = owner.get("finding_ids", {}).get(finding_id)
+            if owner.get("owner") == state["RunId"] and previous:
+                ancestor = source_run
+                seen = set()
+                while isinstance(ancestor, str) and ancestor != previous and ancestor not in seen:
+                    seen.add(ancestor)
+                    ancestor = self._source_finding(state, ancestor, finding_id).get("source_run_id")
+                if ancestor != previous:
+                    raise FindingValidationError(f"{finding_id} already belongs to a historical finding in {previous}; "
+                                                 "import a verified source from its lineage or allocate a new ID")
         if existing and source_run is not None and source_run != existing.get("source_run_id"):
             raise FindingValidationError("a finding's registered source_run_id cannot be replaced")
         if not existing and source_run is not None:
@@ -917,7 +936,8 @@ class AuditStateStore:
         previously_confirmed = original.get("status") == "confirmed" or (
             original.get("status") == "stale" and original.get("previous_status") == "confirmed"
         )
-        if (source.get("RunId") != run_id or not previously_confirmed
+        if (source["AuditSnapshot"]["docs_root"] != state["AuditSnapshot"]["docs_root"]
+                or source.get("RunId") != run_id or not previously_confirmed
                 or not _has_content(original.get("claim"))
                 or not _has_content(original.get("evidence_paths_lines"))
                 or original.get("snapshot") != source.get("AuditSnapshot", {}).get("snapshot_fingerprint")):
@@ -988,38 +1008,43 @@ class AuditStateStore:
         root = _assert_snapshot_identity(snapshot)
         return [_validate_output_path(snapshot, p, root) for p in paths]
 
+    def handoff(self, successor: str, *, evidence: Sequence[str] = (), apply: bool = False) -> dict[str, Any]:
+        return _sibling("handoff").handoff(self, successor, evidence, apply)
+
     def render_output(self, context_fingerprint: str) -> dict[str, Any]:
-        # Load by sibling path so installed bundles and importlib callers behave alike.
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("audit_render", Path(__file__).with_name("render.py"))
-        module = importlib.util.module_from_spec(spec)
-        # Rendering must not add __pycache__ beside an installed skill outside audit roots.
-        previous_bytecode_setting = sys.dont_write_bytecode
-        try:
-            sys.dont_write_bytecode = True
-            spec.loader.exec_module(module)
-        finally:
-            sys.dont_write_bytecode = previous_bytecode_setting
+        handoff = _sibling("handoff")
+        state = self.load()
+        with handoff.output_lock(self, state):
+            owner = handoff.render_basis(self, state)
+            return self._render_output(context_fingerprint, owner)
+
+    def _render_output(self, context_fingerprint: str, owner: Mapping[str, Any]) -> dict[str, Any]:
         self.verify_workspace(context_fingerprint)
         state = self.load()
         if state.get("Status") == "STALE" or state.get("NeedsReverification"):
             raise StateTransitionError("cannot render current conclusions from a stale run")
         self._validate_resolutions(state)
-        documents = module.render_documents(state)
+        documents = _sibling("render").render_documents(state)
+        if owner:
+            label = "Previous audit" if state["Document"].get("output_language") == "en" else "上一轮审计"
+            documents["Report.md"] += f"\n[{label} · {owner['previous']}]({owner['archive']}/Report.md)\n"
         paths = self.validate_outputs(list(documents))
         # Refuse edited or hand-authored files; never replace an old run's documents silently.
         receipt_path = self.path.parent / "rendered.json"
         receipt = json.loads(receipt_path.read_text(encoding="utf-8")) if receipt_path.exists() else {}
         hashes = receipt.get("files", {})
+        before = {}
         for relative, target in zip(documents, paths):
+            before[relative] = None
             if target.is_symlink():
                 raise OutputPathError(f"render target may not be a symlink: {relative}")
             if target.exists():
                 if not target.is_file():
                     raise OutputPathError(f"render target is not a file: {relative}")
                 digest = hashlib.sha256(target.read_bytes()).hexdigest()
+                before[relative] = digest
                 desired = hashlib.sha256(documents[relative].encode("utf-8")).hexdigest()
-                if digest != desired and digest != hashes.get(relative):
+                if digest != desired and digest != hashes.get(relative, owner.get("pointers", {}).get(relative)):
                     raise OutputPathError(f"unmanaged or edited audit output: {relative}; preserve and reconcile it first")
         self.verify_workspace(context_fingerprint)
         changed = []
@@ -1031,6 +1056,13 @@ class AuditStateStore:
                 try:
                     with os.fdopen(descriptor, "wb") as stream:
                         stream.write(content)
+                    current = None
+                    if target.exists() or target.is_symlink():
+                        if target.is_symlink() or not target.is_file():
+                            raise OutputPathError(f"render target changed: {relative}")
+                        current = hashlib.sha256(target.read_bytes()).hexdigest()
+                    if current != before[relative]:
+                        raise OutputPathError(f"render target changed during publication: {relative}")
                     os.replace(temporary_name, target)
                 finally:
                     if os.path.exists(temporary_name):
@@ -1044,6 +1076,21 @@ class AuditStateStore:
             "snapshot": state["AuditSnapshot"]["snapshot_fingerprint"]})
         return {"Status": state["Status"], "Revision": state["Revision"],
                 "files": list(documents), "changed": changed}
+
+
+@lru_cache(maxsize=2)
+def _sibling(name: str):
+    # Installed bundles and direct importlib callers need the same sibling resources.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("audit_" + name, Path(__file__).with_name(name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    previous = sys.dont_write_bytecode
+    try:
+        sys.dont_write_bytecode = True
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous
+    return module
 
 
 def _print_json(value: Any) -> None:
@@ -1071,6 +1118,13 @@ def _store_from_args(args: argparse.Namespace) -> AuditStateStore:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+
+    handoff_parser = sub.add_parser("handoff", help="preview or apply an explicit transfer of audit output ownership")
+    handoff_parser.add_argument("--repo", default=".")
+    handoff_parser.add_argument("--run-id", required=True, help="completed predecessor run")
+    handoff_parser.add_argument("--next-run-id", required=True, help="new successor run ID")
+    handoff_parser.add_argument("--evidence", action="append", default=[], help="additional audit-relative attachment")
+    handoff_parser.add_argument("--apply", action="store_true", help="archive and transfer after preflight")
 
     init_parser = sub.add_parser("init", help="initialize or idempotently resume an audit run")
     init_parser.add_argument("--repo", default=".")
@@ -1152,7 +1206,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     def print_state(state):
         _print_json(_summary(state) if args.summary else state)
     try:
-        if args.command == "init":
+        if args.command == "handoff":
+            result = _store_from_args(args).handoff(args.next_run_id, evidence=args.evidence, apply=args.apply)
+            _print_json(result)
+            if result["status"] == "blocked":
+                return 2
+        elif args.command == "init":
             store = AuditStateStore.initialize(
                 args.repo,
                 args.run_id,

@@ -32,12 +32,12 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 
 ## 汇总
 
-当前源码版本由 [VERSION](../VERSION) 维护。v1.13.0 在既有功能项中增加工作树证据分页、只读计划检查和版本交接核对，沿用原有 36 个功能 ID。下表保留上一标签的功能范围供比较。版本内容见[变更日志](../CHANGELOG.md#v1130--2026-11-30)，发行状态见 [GitHub Releases](https://github.com/Dev-Wiki/dev-harness/releases)。
+当前源码版本由 [VERSION](../VERSION) 维护。v1.13.1 在既有功能项中补充跨轮审计归档交接、历史编号核对和清理预览，沿用原有 36 个功能 ID。下表保留上一标签的功能范围供比较。版本内容见[变更日志](../CHANGELOG.md#v1131--2026-11-30)，发行状态见 [GitHub Releases](https://github.com/Dev-Wiki/dev-harness/releases)。
 
 | 版本范围 | 已支持 | 部分支持 | 试验性 | 已弃用 |
 |---|---:|---:|---:|---:|
-| 当前开发版本（v1.13.0） | 36 | 0 | 0 | 0 |
-| 上一标签范围（v1.12.1） | 36 | 0 | 0 | 0 |
+| 当前开发版本（v1.13.1） | 36 | 0 | 0 | 0 |
+| 上一标签范围（v1.13.0） | 36 | 0 | 0 | 0 |
 
 待确认和已移除项不计入已支持数量。分类、任务、页面和测试数量不作为功能数量。
 
@@ -289,7 +289,7 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 - **工程条件**：非活跃、已完成或被替代的文档
 - **验证方式**：契约证据
 - **证据**：[dev-harness-docs/SKILL.md](../dev-harness-docs/SKILL.md)
-- **技术详情**：在确认精确 move map 与链接影响后，归档已完成或被替代文档并维护当前权威入口；详细规则见 [Docs 契约](../dev-harness-docs/SKILL.md)。
+- **技术详情**：在确认精确 move map 与链接影响后，归档已完成或被替代文档并维护当前权威入口；详细规则见 [Docs 契约](../dev-harness-docs/SKILL.md)。 v1.13.1 增加[只读清理预览](../dev-harness-docs/retention.py)，核对入链和可恢复性。
 
 </details>
 
@@ -436,7 +436,7 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 - **工程条件**：长期演进或大型计划
 - **验证方式**：契约测试 + 模板安装测试 + 场景验证
 - **证据**：[tests/test_planning_contract.py](../tests/test_planning_contract.py)；[tests/test_install.py](../tests/test_install.py)；[planning/SKILL.md](../planning/SKILL.md)；[planning/templates/ArchiveIndex.template.md](../planning/templates/ArchiveIndex.template.md)
-- **技术详情**：活跃任务按 Task ID 分片，跨任务可变字段只在 Dashboard 维护；完成任务进入里程碑归档，重开后再次完成使用下一未占用 closure 编号并保留旧快照；详细规则见 [Planning 契约](../planning/SKILL.md)。
+- **技术详情**：活跃任务按 Task ID 分片，跨任务可变字段只在 Dashboard 维护；完成任务进入里程碑归档，重开后再次完成使用下一未占用 closure 编号并保留旧快照；详细规则见 [Planning 契约](../planning/SKILL.md)。 v1.13.1 提供[历史检查器](../planning/check_history.py)，核对旧编号和重复关闭。
 
 </details>
 
@@ -908,7 +908,7 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 - **工程条件**：新审计；旧手写产物保留兼容流程
 - **验证方式**：渲染/中断恢复/安装包实测
 - **证据**：[tests/test_codebase_audit_runtime.py](../tests/test_codebase_audit_runtime.py)；[tests/test_audit_resolution.py](../tests/test_audit_resolution.py)；[codebase-audit/render.py](../codebase-audit/render.py)
-- **技术详情**：从持久化证据生成紧凑 Markdown，分别展示原问题与修复后验证快照；保护手写/外部修改的输出，完成前核对当前 Revision 渲染凭据及解决证据；详细规则见 [写入与完成](../codebase-audit/references/runtime-interface.md#写入与完成)。v1.13.0 在查询和登记表中标明基线与可用的快照采集时间，回答剩余问题时核对后续修复证据。
+- **技术详情**：从持久化证据生成紧凑 Markdown，分别展示原问题与修复后验证快照；保护手写/外部修改的输出，完成前核对当前 Revision 渲染凭据及解决证据；详细规则见 [写入与完成](../codebase-audit/references/runtime-interface.md#写入与完成)。v1.13.0 在查询和登记表中标明基线与可用的快照采集时间，回答剩余问题时核对后续修复证据。 v1.13.1 支持已完成轮次的归档交接，为历史保留独立路径，当前报告入口继续可用。
 
 </details>
 

@@ -30,6 +30,7 @@ CONTEXT_REFERENCE_FILES = ("platform-enhancements.md",)
 PLANNING_SOURCE_DIR = SCRIPT_DIR / "planning"
 PLANNING_SKILL_SOURCE = SCRIPT_DIR / "planning" / "SKILL.md"
 PLANNING_CHECK_SOURCE = PLANNING_SOURCE_DIR / "check_plan.py"
+PLANNING_HISTORY_SOURCE = PLANNING_SOURCE_DIR / "check_history.py"
 PLANNING_REFERENCE_DIR = PLANNING_SOURCE_DIR / "references"
 PLANNING_REFERENCE_FILES = (
     "legacy-migration.md", "legacy-migration.en.md",
@@ -37,6 +38,7 @@ PLANNING_REFERENCE_FILES = (
 )
 DOCS_SOURCE_DIR = SCRIPT_DIR / "dev-harness-docs"
 DOCS_SKILL_SOURCE = DOCS_SOURCE_DIR / "SKILL.md"
+DOCS_RETENTION_SOURCE = DOCS_SOURCE_DIR / "retention.py"
 INTERNAL_BUGFIX_FLOW_DIR = SCRIPT_DIR / "internal" / "bugfix-flow"
 INTERNAL_BUGFIX_FLOW_FILES = ("repro.md", "triage.md", "regression.md", "verify.md")
 GIT_WORKFLOW_SKILL_SOURCE = SCRIPT_DIR / "git-workflow" / "SKILL.md"
@@ -54,6 +56,7 @@ CODEBASE_AUDIT_SOURCE_DIR = SCRIPT_DIR / "codebase-audit"
 CODEBASE_AUDIT_SKILL_SOURCE = CODEBASE_AUDIT_SOURCE_DIR / "SKILL.md"
 CODEBASE_AUDIT_RUNTIME_SOURCE = CODEBASE_AUDIT_SOURCE_DIR / "runtime.py"
 CODEBASE_AUDIT_RENDER_SOURCE = CODEBASE_AUDIT_SOURCE_DIR / "render.py"
+CODEBASE_AUDIT_HANDOFF_SOURCE = CODEBASE_AUDIT_SOURCE_DIR / "handoff.py"
 CODEBASE_AUDIT_REFERENCE_DIR = CODEBASE_AUDIT_SOURCE_DIR / "references"
 CODEBASE_AUDIT_REFERENCE_FILES = (
     "workflow.md",
@@ -162,6 +165,9 @@ def validate_sources() -> None:
             raise FileNotFoundError(f"Missing dev-harness-context template source: {source}")
     if not PLANNING_CHECK_SOURCE.is_file():
         raise FileNotFoundError(f"Missing dev-harness-planning checker: {PLANNING_CHECK_SOURCE}")
+    for source in (PLANNING_HISTORY_SOURCE, DOCS_RETENTION_SOURCE, CODEBASE_AUDIT_HANDOFF_SOURCE):
+        if not source.is_file():
+            raise FileNotFoundError(f"Missing skill helper: {source}")
     for file_name in PLANNING_TEMPLATE_FILES:
         source = PLANNING_TEMPLATE_DIR / file_name
         if not source.exists():
@@ -407,6 +413,7 @@ def build_dev_harness_commands(_skill_name: str, destination: Path) -> None:
 def build_dev_harness_planning(_skill_name: str, destination: Path) -> None:
     build_skill("dev-harness-planning", destination)
     shutil.copy2(PLANNING_CHECK_SOURCE, destination / PLANNING_CHECK_SOURCE.name)
+    shutil.copy2(PLANNING_HISTORY_SOURCE, destination / PLANNING_HISTORY_SOURCE.name)
     templates_dir = destination / "templates"
     references_dir = destination / "references"
     templates_dir.mkdir(parents=True, exist_ok=True)
@@ -419,6 +426,7 @@ def build_dev_harness_planning(_skill_name: str, destination: Path) -> None:
 
 def build_dev_harness_docs(_skill_name: str, destination: Path) -> None:
     build_skill("dev-harness-docs", destination)
+    shutil.copy2(DOCS_RETENTION_SOURCE, destination / DOCS_RETENTION_SOURCE.name)
     for directory_name, source_dir, file_names in (
         ("references", DOCS_REFERENCE_DIR, DOCS_REFERENCE_FILES),
         ("assets", DOCS_ASSET_DIR, DOCS_ASSET_FILES),
@@ -446,6 +454,7 @@ def build_dev_harness_codebase_audit(_skill_name: str, destination: Path) -> Non
     build_skill("dev-harness-codebase-audit", destination)
     shutil.copy2(CODEBASE_AUDIT_RUNTIME_SOURCE, destination / "runtime.py")
     shutil.copy2(CODEBASE_AUDIT_RENDER_SOURCE, destination / "render.py")
+    shutil.copy2(CODEBASE_AUDIT_HANDOFF_SOURCE, destination / CODEBASE_AUDIT_HANDOFF_SOURCE.name)
     for directory_name, source_dir, file_names in (
         ("references", CODEBASE_AUDIT_REFERENCE_DIR, CODEBASE_AUDIT_REFERENCE_FILES),
         ("templates", CODEBASE_AUDIT_TEMPLATE_DIR, CODEBASE_AUDIT_TEMPLATE_FILES),

@@ -130,6 +130,16 @@ Archive only when active maintenance has ended:
 
 Do not use `archive/` as a catch-all for documents with unclear ownership.
 
+<a id="retention-preview"></a>
+
+### Retention preview
+
+At milestone closure, audit handoff, or a cleanup request, run `python3 <docs-skill-dir>/retention.py . --docs-root docs --json`. Inventory each independent documentation root separately. The report covers tracked and non-ignored plan and audit files, ownership, known Markdown backreferences, Git recovery information, and explicit replacement or recovery paths.
+
+- Use Planning's history checker for active tasks, prior closures and outstanding acceptance. Use Audit’s `handoff` preview before rotating a run. Preserve private run states and receipts used for recovery and repair verification.
+- Use `--superseded-by docs/old-guide.md docs/new-guide.md` for a verified replacement. Update incoming links before moving the old copy and check navigation afterwards.
+- Use `--temp-copy scratch/export.json docs/audit/evidence/export.json` for a known temporary copy. A candidate must be untracked, outside formal records, free of known Markdown references, and byte-identical to a separate clean tracked file. Check producer completion, scripts, configuration, private run references and external consumers. Only after path-specific deletion authorization and a final content recheck may the owner delete the temporary copy with the project's cleanup entry or an exact file operation. Keep the original and its recovery evidence. The preview performs no mutations.
+
 ## 7. Migration workflow
 
 Before reorganizing an existing tree, present a move map:

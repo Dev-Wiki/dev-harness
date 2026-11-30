@@ -1,6 +1,6 @@
 ---
 name: dev-harness-docs
-description: Organize and maintain project documentation, including current-function catalogs, initial feature inventories, incremental updates, and repeated full reconciliation against implementation evidence. Also use for documentation navigation, SSOT, and verified-fact updates; feature inventory is distinct from code-quality auditing.
+description: Organize and maintain project documentation, including current-function catalogs, initial feature inventories, incremental updates, and repeated full reconciliation against implementation evidence. Use for documentation navigation, SSOT, verified-fact updates, and read-only retention reviews of old planning and audit files.
 ---
 
 # dev-harness-docs
@@ -40,6 +40,7 @@ Infer the operation from the request:
 - **Capability maintenance**: establish or reconcile what the product supports now. Select initial full inventory, incremental sync, or repeated full reconciliation from the request; read [references/capability-maintenance.md](references/capability-maintenance.md). A request to scan implemented functions belongs here, not to Codebase Audit.
 - **Release handoff**: when the source version changes or the project records a deployment, use the incremental version check in [capability maintenance](references/capability-maintenance.md#version-handoff). Compare only present-tense version claims in the existing catalog with their respective authorities. Record any missing receipt or conflicting source.
 - **Archive**: move completed or superseded documents only after confirming the exact move map and link impact.
+- **Retention review**: when asked to clean up old plans or audits, run `python3 <docs-skill-dir>/retention.py <repo> --docs-root <doc-or-docs> --json` for a read-only inventory of ownership, visible Markdown links and recoverability. Use the [archive lifecycle](references/information-architecture.md#retention-preview) to evaluate individual candidates. Route task closure to Planning and cross-run handoff to Audit before considering file removal.
 
 Treat review, explanation, and audit requests as read-only, including questions about whether feature inventory is supported. An explicit request to inventory, reconcile, or update the feature catalog authorizes the corresponding documentation edits. Treat initialize, organize, refresh, update, and archive requests as authorization to edit only the documentation files in scope. Update requires validation evidence for every fact written. Ask before broad file moves, deletions, or replacing an established documentation convention unless that change is already authorized.
 

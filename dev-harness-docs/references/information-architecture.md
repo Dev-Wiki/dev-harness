@@ -130,6 +130,24 @@ Codebase Audit 负责`<docs-root>/audit/`下的报告、发现、任务和证据
 
 不要把`archive/`当作存放所有权不明文档的杂物目录。
 
+<a id="retention-preview"></a>
+
+### 清理预览
+
+在里程碑收口、换一轮审计或有人请求清理时，运行本 Skill 随附的只读命令。例子中的路径需要换成当前项目的实际路径。
+
+```bash
+python3 <docs-skill-dir>/retention.py . --docs-root doc --json
+python3 <docs-skill-dir>/retention.py . --docs-root doc --superseded-by doc/old-guide.md doc/new-guide.md
+python3 <docs-skill-dir>/retention.py . --docs-root doc --temp-copy scratch/export.json doc/audit/evidence/export.json
+```
+
+清单覆盖所选根内版本管理和未忽略的计划、审计文件。另有独立审计根时单独盘点。每项列出保留或待处理的理由、已发现的 Markdown 入链、当前字节是否有 Git 恢复依据及指定的替代来源。年龄和同名都不能证明已过期。
+
+- 活动任务、待现场验收事项、归档前驱、问题与原始证据交给相应维护者核实。任务编号与关闭链用 Planning 的历史检查器核对。审计交接使用 Audit 的 `handoff` 预览。私有运行状态和写入回执继续留在 Git 私有目录，清理命令不读取或删除这些内容。
+- 用 `--superseded-by` 提供已经核实的替代关系。移动前处理入链，归档后复验原使用入口；保留历史原文和生效范围。
+- `--temp-copy` 只把指定的、无已知 Markdown 入链、未纳入版本管理且与独立的已提交原件逐字节一致的工作副本列为临时件候选。先核实产生它的运行确已结束，检查脚本、配置、私有运行和外部入口是否仍会读取它。只有明确授权到具体路径且最终复核内容一致时，才用项目已有清理入口或逐文件操作删除该临时件。保留原件、唯一样本和恢复依据。候选不等于可批量删除。
+
 ## 7. 迁移流程
 
 整理现有文档树时，先给出迁移表再执行移动：

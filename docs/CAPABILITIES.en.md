@@ -32,12 +32,12 @@ An existing equivalent capability document is reused. Current implementation and
 
 ## Summary
 
-The source version is maintained in [VERSION](../VERSION). v1.13.0 adds paged working-tree evidence, read-only plan checks, and version handoff checks under the existing 36 capability IDs. The table retains the scope of the previous tag for comparison. See the [changelog](../CHANGELOG.en.md#v1130--2026-11-30) for changes and [GitHub Releases](https://github.com/Dev-Wiki/dev-harness/releases) for publication status.
+The source version is maintained in [VERSION](../VERSION). v1.13.1 adds audit handoff, historical task-ID checks, and retention previews under the existing 36 capability IDs. The table retains the scope of the previous tag for comparison. See the [changelog](../CHANGELOG.en.md#v1131--2026-11-30) for changes and [GitHub Releases](https://github.com/Dev-Wiki/dev-harness/releases) for publication status.
 
 | Version scope | Supported | Partially supported | Experimental | Deprecated |
 |---|---:|---:|---:|---:|
-| Current development version (v1.13.0) | 36 | 0 | 0 | 0 |
-| Previous tagged version (v1.12.1) | 36 | 0 | 0 | 0 |
+| Current development version (v1.13.1) | 36 | 0 | 0 | 0 |
+| Previous tagged version (v1.13.0) | 36 | 0 | 0 | 0 |
 
 Pending and removed items are excluded from supported totals. Categories, tasks, pages, and tests are not counted as capabilities.
 
@@ -289,7 +289,7 @@ Preserve useful history while directing readers to currently valid documents.
 - **Engineering conditions**: Inactive, completed, or superseded documents
 - **Verification method**: contract evidence
 - **Evidence**: [dev-harness-docs/SKILL.md](../dev-harness-docs/SKILL.md)
-- **Technical details**: After confirming the exact move map and link impact, archive completed or superseded documents and maintain the current authoritative entry; see the [Docs contract](../dev-harness-docs/SKILL.md).
+- **Technical details**: After confirming the exact move map and link impact, archive completed or superseded documents and maintain the current authoritative entry; see the [Docs contract](../dev-harness-docs/SKILL.md). v1.13.1 includes a [read-only retention preview](../dev-harness-docs/retention.py).
 
 </details>
 
@@ -436,7 +436,7 @@ Keep the Dashboard compact while retaining acceptance records for every closure 
 - **Engineering conditions**: Long-running or large plans
 - **Verification method**: contract tests + template installation tests + scenario verification
 - **Evidence**: [tests/test_planning_contract.py](../tests/test_planning_contract.py); [tests/test_install.py](../tests/test_install.py); [planning/SKILL.md](../planning/SKILL.md); [planning/templates/ArchiveIndex.template.md](../planning/templates/ArchiveIndex.template.md)
-- **Technical details**: Shard active tasks by Task ID and maintain cross-task mutable fields only in Dashboard. Completed tasks enter milestone archives; completing a reopened task uses the next unoccupied closure number and preserves older snapshots. See the [Planning contract](../planning/SKILL.md).
+- **Technical details**: Shard active tasks by Task ID and maintain cross-task mutable fields only in Dashboard. Completed tasks enter milestone archives; completing a reopened task uses the next unoccupied closure number and preserves older snapshots. See the [Planning contract](../planning/SKILL.md). v1.13.1 checks past IDs and repeated closures with the [history checker](../planning/check_history.py).
 
 </details>
 
@@ -908,7 +908,7 @@ Generate interlinked reports from saved audit results while retaining the origin
 - **Engineering conditions**: New audits; older handwritten artifacts retain a compatible workflow
 - **Verification method**: rendering / interruption recovery / installation-package validation
 - **Evidence**: [tests/test_codebase_audit_runtime.py](../tests/test_codebase_audit_runtime.py); [tests/test_audit_resolution.py](../tests/test_audit_resolution.py); [codebase-audit/render.py](../codebase-audit/render.py)
-- **Technical details**: Generate compact Markdown from persisted evidence, showing original-finding and post-fix verification snapshots separately. Protect handwritten/externally modified output; check the current Revision rendering receipt and resolution evidence before completion. See [Writing and completion](../codebase-audit/references/runtime-interface.en.md#writing-and-completion). v1.13.0 exposes the baseline and available capture time in status and in the registry. Outstanding findings are checked against later verified repairs.
+- **Technical details**: Generate compact Markdown from persisted evidence, showing original-finding and post-fix verification snapshots separately. Protect handwritten/externally modified output; check the current Revision rendering receipt and resolution evidence before completion. See [Writing and completion](../codebase-audit/references/runtime-interface.en.md#writing-and-completion). v1.13.0 exposes the baseline and available capture time in status and in the registry. Outstanding findings are checked against later verified repairs. v1.13.1 adds explicit handoff from a completed run, with archived artifacts and a stable current report.
 
 </details>
 

@@ -110,9 +110,13 @@ Windows：
 
 `~` 表示用户主目录。目标目录不存在时先创建；使用自定义配置时复制到实际配置的 Skill 目录。以 Codex 为例，复制后的路径应为 `~/.codex/skills/dev-harness-context/SKILL.md`，不要多套一层 `skills/`。
 
+如果宿主从 `~/.agents/skills/` 加载 Skill，将解压的目录直接复制到这里。Windows 和 WSL 各有自己的用户主目录，两端使用时各复制一份。
+
 建议复制全部 8 个 Skill。单独安装时，`dev-harness-codebase-audit` 还需要 `dev-harness-context`，`dev-harness-auto-fix` 还需要 `dev-harness-git-workflow`。升级时替换对应的 Skill 文件夹，先保留自己的修改，并保留其他 Skill；完成后重新加载宿主的 Skill 列表。
 
-此方式无需源码和安装脚本。包内的运行脚本、模板和参考资料需要完整保留；Context、Planning、Auto Fix 和 Codebase Audit 的运行脚本需要 Python 3，Git 工作区操作需要 Git。新生成的发布包内 `README.md` 和 `README.en.md` 提供中英文独立安装说明；旧发布包可能只有中文说明，上述复制安装步骤同样适用。源码和仓库维护文档由对应版本的源码归档提供。
+此方式无需源码和安装脚本。包内的运行脚本、模板和参考资料需要完整保留；Context、Planning、Auto Fix 和 Codebase Audit 的运行脚本，以及 Docs 的清理预览脚本，均使用 Python 3。读取 Git 工作树时还需要 Git。新生成的发布包内 `README.md` 和 `README.en.md` 提供中英文独立安装说明；旧发布包可能只有中文说明，上述复制安装步骤同样适用。源码和仓库维护文档由对应版本的源码归档提供。
+
+v1.13.1 支持[已完成审计的跨轮交接](codebase-audit/references/runtime-interface.md)、[历史任务编号检查](planning/SKILL.md)和[只读清理预览](dev-harness-docs/references/information-architecture.md#retention-preview)。
 
 v1.13.0 的 Context 从 Git 工作树采集证据，超限时支持分页核对。Planning 提供只读命令 `python3 planning/check_plan.py <计划目录>`，可检查任务链接、模板字段及就绪条件。安装后的脚本位于 `dev-harness-planning/check_plan.py`。更多变化见[变更日志](CHANGELOG.md#v1130--2026-11-30)。
 

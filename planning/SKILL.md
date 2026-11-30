@@ -1,6 +1,6 @@
 ---
 name: dev-harness-planning
-description: Create or refresh bounded project, release, or milestone plans under an existing doc/ or docs/ root, using one authoritative active Dashboard, task-scoped execution packets with readiness gates, completed-task archives, and drift checks.
+description: Create or refresh bounded project, release, or milestone plans under an existing doc/ or docs/ root, using one authoritative active Dashboard, task-scoped execution packets with readiness gates, historical task ID checks, reopened tasks, completed-task archives, and drift checks.
 ---
 
 # dev-harness-planning
@@ -141,13 +141,13 @@ The snapshot binds `HEAD`, branch, Dashboard hash, selected Task ID and path, ta
 - For a milestone that changes product support, reconcile the full declared product scope through Docs before milestone closure; record the catalog / reconciliation evidence link and any unresolved coverage. Task completion, green tests, and a release tag do not substitute for that reconciliation. A milestone with no product-support changes may record a reason why full reconciliation is unnecessary.
 - Git history carries editing chronology. Do not accumulate repeated progress notes, command transcripts, or superseded implementation drafts in the final task body.
 - If a completed task becomes active again, keep its immutable closure snapshot in the milestone archive and create `tasks/<Task-ID>.md` as the sole active execution authority. Link the active file to the prior closure, record why it reopened, and add its mutable state only to Dashboard.
-- When that task closes again in the same milestone, preserve `<Task-ID>.md` as the first closure and allocate the next unused `<Task-ID>.closure-<N>.md` with `N` starting at 2. Never overwrite an existing closure. Keep the stable Task ID, record the closure number in the archive index, link to the previous closure, and make the recent completion link point to the new snapshot. Reopening in a different milestone follows the same collision rule within that milestone.
+- Count closures for each Task ID across all milestones. Preserve the first `<Task-ID>.md`. For each reopening use the next consecutive `<Task-ID>.closure-<N>.md` in the closing milestone, starting at 2. The active packet links to the latest closure and explains what reopened. The new index row records the number and a relative link to the immediate predecessor in the `前次` column; the relocated packet also links to that predecessor. The latest completion points to the new snapshot. Preserve earlier documents and rows. When the history branches, has gaps or the next path exists, reconcile its ownership before dispatch.
 
 These rules bound the active read path; the archive can still grow when the project chooses to retain historical evidence.
 
 ## Planning Rules
 
-- Prefer phase-and-scope IDs such as `V0`, `K1`, `K2`, or the project-local convention.
+- Prefer phase-and-scope IDs such as `V0`, `K1`, `K2`, or the project-local convention. Reserve `README` and the suffix `.closure-<digits>` for archive files, ignoring case and including zero or leading zeros.
 - Default priorities are `🔴 P0`, `🟡 P1`, and `🟢 P2`; default statuses are `📋 规划中`, `🟢 待执行`, `🚧 开发中`, `✅ 已完成`, and `📋 远期`.
 - Keep one task independently implementable, verifiable, and linkable. Split a task file that itself becomes a broad multi-feature plan.
 - Keep status, priority, dependency, work order, and blockers only in Dashboard. Active task files must link back to Dashboard instead of copying those values.
@@ -155,6 +155,19 @@ These rules bound the active read path; the archive can still grow when the proj
 - Preserve user-confirmed completed states during migration and refresh.
 - A Codebase Audit finding may be proposed as planning input, but do not add it to the roadmap until the user accepts its scope and priority.
 - Keep refresh diffs minimal and preserve local terminology when it does not violate the active/archive ownership boundary.
+
+## History and Task ID allocation
+
+Use the bundled read-only `check_history.py` before allocating a new ID, when reopening a task, or when the user requests a historical inventory. Routine active-plan checks continue to use `check_plan.py`.
+
+```bash
+python3 "<planning-skill-directory>/check_history.py" "<resolved-docs-root>/plan" --new-id K42
+python3 "<planning-skill-directory>/check_history.py" "<resolved-docs-root>/plan" --id K18
+```
+
+For a new, unrelated task, choose an ID absent from the active and archived records. A matching historical name or mention merits inspection even if the linked file has moved. For a reopening, use the original ID and check that the retained scope matches the new request. With `--id` the checker shows the latest unambiguous closure, incoming inline Markdown links within the plan, local evidence links under a verification heading and recognized active dependencies. Without a selector it checks the entire plan history. These checks read Markdown only; scripts, external references and documents outside the plan need separate inspection before moving files.
+
+Exit 0 means the selected structural checks passed; exit 1 reports a concrete conflict; exit 2 denotes an incomplete scan or an identity that needs human review. Human-maintained legacy indexes can use links to earlier closures without numbered rows. Preserve those records; automatic dispatch requires the numbered archive contract in [Runtime handoff](references/runtime-handoff.md). An archive lacking inbound links can still be needed as evidence.
 
 ## Verification
 

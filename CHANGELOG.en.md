@@ -4,6 +4,14 @@
 
 ## Unreleased
 
+## v1.13.1 — 2026-11-30
+
+### Fixed
+
+- Codebase Audit can preview and hand off completed runs. Preserve the old run's outputs and evidence before the next run takes over the stable report paths.
+- Planning checks historical ID availability and the predecessor chain across milestones. Coordinate repeated closure with Runtime 0.1.3.
+- Docs provides a read-only retention preview for owners, incoming links, recoverability, superseded records and verified temporary copies.
+
 ## v1.13.0 — 2026-11-30
 
 ### Added

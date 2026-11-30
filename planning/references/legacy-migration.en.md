@@ -86,7 +86,7 @@ An archived task file is an immutable closure snapshot. When reopening:
 2. Create `tasks/<Task-ID>.md` as the sole active authority, linking the previous closure snapshot.
 3. Record why the task reopened, its new scope, and current acceptance criteria.
 4. While open, maintain active state and the task-file link only in the Dashboard. Do not add task-level links to the compatibility `TaskDetails.md`.
-5. On another closure in the same milestone, retain `<Task-ID>.md` as the first snapshot and use the next unoccupied `<Task-ID>.closure-<N>.md`, starting at 2. Never overwrite an existing target. Record the closure count in the archive index, link the new snapshot to its predecessor, and point the recently-completed summary to this closure.
+5. Count each ID’s closures consecutively across all milestones. Keep `<Task-ID>.md` as the first snapshot. On reopening, use `<Task-ID>.closure-<N>.md` in the closing milestone, starting at 2. Append the number and immediate predecessor to the index, link the predecessor from the new packet and point the recent completion to this closure. Reconcile unclear ownership, numbering gaps or an occupied target before proceeding.
 
 ## 6. Postconditions
 

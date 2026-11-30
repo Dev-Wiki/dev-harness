@@ -408,6 +408,16 @@ class InstallBundleTests(unittest.TestCase):
 
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue((repo_root / "HARNESS.md").exists())
+            for rel, args in (
+                ("dev-harness-planning/check_history.py", ["--help"]),
+                ("dev-harness-docs/retention.py", ["--help"]),
+                ("dev-harness-codebase-audit/runtime.py", ["handoff", "--help"]),
+            ):
+                with self.subTest(entry=rel):
+                    proc = subprocess.run([sys.executable, "-I", str(install_root / "skills" / rel), *args],
+                                          cwd=root, capture_output=True, text=True)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertTrue((install_root / "skills/dev-harness-codebase-audit/handoff.py").is_file())
             for skill in ("dev-harness-auto-fix", "dev-harness-codebase-audit"):
                 with self.subTest(skill=skill):
                     runtime = install_root / "skills" / skill / "runtime.py"

@@ -101,3 +101,20 @@ Finding 沿用 [finding-contract.md](finding-contract.md)。`findings` 数组每
 输出只能在 `<docs-root>/audit/**`，生成文件按字节未变则不写。每个文件原子替换，私有 `rendered.json` 保存 hash 与已渲染 Revision，可在中断后重试。整组文件不是跨文件原子事务；失败时不会获得当前 Revision 的完成凭据。
 
 已有手写文档或其他运行产物与生成内容不同，renderer 拒绝覆盖；本轮生成文件被外部改动也拒绝覆盖。先读旧产物并按既有模板增量维护，或明确完成保留与迁移，再启用自动生成。不要删除用户旧审计文档来让渲染通过。恢复旧运行没有 document 时可继续原有手写流程，旧 API 不强制迁移。
+
+<a id="handoff"></a>
+
+## 结构化审计归档交接
+
+下一轮初始化前，指定新运行 ID，在旧运行所属工作树预览。
+
+```bash
+python <runtime> handoff --repo <repo> --run-id first --next-run-id second
+python <runtime> handoff --repo <repo> --run-id first --next-run-id second --apply
+```
+
+旧轮须已完成并持有最终 revision 的渲染收据。默认预览只读，列出将归档的文档、证据、目标位置及会改变含义的 Markdown 入链。扫描仓库内 Git 可见的 .md、.mdx、.markdown 文件，包括其他独立审计目录与既有归档。按各文档维护权限将历史深链改到预览给出的路径；通用的 Report、Dashboard、Findings 入口继续指向当前轮。外部系统、忽略目录、脚本或自定义 Markdown 语法中的引用由维护者另行核对。手写或人工改动的正文、缺少收据或目标目录已有其他内容时，先核对归属。
+
+归档位于原审计根的 `archive/<旧轮>/`。审计根内由 Markdown 链接引用的证据、Finding 结构化字段所指向的附件会被一并保存。未被链接的本轮附件可在预览和应用时追加 `--evidence evidence/trace.json`。指向源码等审计根外文件的 Markdown 链接按归档位置重新定位。手工增加的证据保留原件。生成文档和 Git 私有状态必须位于同一文件系统，才能原子移交文件。分卷 worktree 的预览会在归档前报告此限制。验证归档后才从工作入口移出旧轮生成的任务和结果。新轮渲染前，三个固定入口链接到旧快照；新轮报告另保留指向上轮报告的链接。
+
+使用未占用 ID 在相同文档根初始化新轮，继续常规 batch 与渲染。任务可以从 A01 重新编号；历史 Finding 的 ID 保留给同一问题。复验已有确认项时使用真实的 `source_run_id` 导入旧记录，新的独立问题另取编号。保留 Git 工作树内用于复核与恢复的私有状态和收据。中断后按相同的两轮 ID 重新执行，遇到并发编辑时保留原字节并报告。旧快照的归档不会将旧结论升级为本轮结果。
