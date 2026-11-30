@@ -116,7 +116,14 @@ def render_basis(store, state):
 
 # Preserve Markdown spelling outside the destination. Recognize inline destinations,
 # reference definitions, and quoted HTML href/src. Skip examples in fenced code.
-LINK_START = re.compile(r"""(?:!?\[(?:\\.|[^\]\n])*\]\(\s*|^ {0,3}\[(?:\\.|[^\]\n])+\]:[ \t]*|\b(?:href|src)\s*=\s*(?P<html>["']))""", re.I)
+# An escape consumes both characters. Excluding backslashes from ordinary text
+# keeps a failed label match from repeatedly reinterpreting escaped characters.
+LABEL_CHAR = r"(?:\\.|[^\]\\\n])"
+LINK_START = re.compile(
+    rf"!?\[{LABEL_CHAR}*\]\(\s*|^ {{0,3}}\[{LABEL_CHAR}+\]:[ \t]*"
+    r"""|\b(?:href|src)\s*=\s*(?P<html>["'])""",
+    re.I,
+)
 
 
 def markdown_links(line):

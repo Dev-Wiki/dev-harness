@@ -116,6 +116,8 @@ Windows：
 
 此方式无需源码和安装脚本。包内的运行脚本、模板和参考资料需要完整保留；Context、Planning、Auto Fix 和 Codebase Audit 的运行脚本，以及 Docs 的清理预览脚本，均使用 Python 3。读取 Git 工作树时还需要 Git。新生成的发布包内 `README.md` 和 `README.en.md` 提供中英文独立安装说明；旧发布包可能只有中文说明，上述复制安装步骤同样适用。源码和仓库维护文档由对应版本的源码归档提供。
 
+v1.13.2 修复了审计交接预览扫描含转义字符的 Markdown 文档时可能超时的问题。[变更日志](CHANGELOG.md#v1132--2026-11-30)
+
 v1.13.1 支持[已完成审计的跨轮交接](codebase-audit/references/runtime-interface.md)、[历史任务编号检查](planning/SKILL.md)和[只读清理预览](dev-harness-docs/references/information-architecture.md#retention-preview)。
 
 v1.13.0 的 Context 从 Git 工作树采集证据，超限时支持分页核对。Planning 提供只读命令 `python3 planning/check_plan.py <计划目录>`，可检查任务链接、模板字段及就绪条件。安装后的脚本位于 `dev-harness-planning/check_plan.py`。更多变化见[变更日志](CHANGELOG.md#v1130--2026-11-30)。

@@ -32,12 +32,12 @@ An existing equivalent capability document is reused. Current implementation and
 
 ## Summary
 
-The source version is maintained in [VERSION](../VERSION). v1.13.1 adds audit handoff, historical task-ID checks, and retention previews under the existing 36 capability IDs. The table retains the scope of the previous tag for comparison. See the [changelog](../CHANGELOG.en.md#v1131--2026-11-30) for changes and [GitHub Releases](https://github.com/Dev-Wiki/dev-harness/releases) for publication status.
+The source version is maintained in [VERSION](../VERSION). v1.13.2 fixes a timeout in audit handoff previews when scanning Markdown documents with escaped characters. The catalog retains its 36 capability IDs. The table retains the scope of the previous tag for comparison. See the [changelog](../CHANGELOG.en.md#v1132--2026-11-30) for changes and [GitHub Releases](https://github.com/Dev-Wiki/dev-harness/releases) for publication status.
 
 | Version scope | Supported | Partially supported | Experimental | Deprecated |
 |---|---:|---:|---:|---:|
-| Current development version (v1.13.1) | 36 | 0 | 0 | 0 |
-| Previous tagged version (v1.13.0) | 36 | 0 | 0 | 0 |
+| Current development version (v1.13.2) | 36 | 0 | 0 | 0 |
+| Previous tagged version (v1.13.1) | 36 | 0 | 0 | 0 |
 
 Pending and removed items are excluded from supported totals. Categories, tasks, pages, and tests are not counted as capabilities.
 
@@ -904,10 +904,10 @@ Generate interlinked reports from saved audit results while retaining the origin
 <summary>Technical information and verification evidence</summary>
 
 - **Capability ID**: `AUD-009`
-- **Version record**: released: v1.11.5; corrected: v1.11.7
+- **Version record**: released: v1.11.5; corrected: v1.11.7, v1.13.2
 - **Engineering conditions**: New audits; older handwritten artifacts retain a compatible workflow
 - **Verification method**: rendering / interruption recovery / installation-package validation
-- **Evidence**: [tests/test_codebase_audit_runtime.py](../tests/test_codebase_audit_runtime.py); [tests/test_audit_resolution.py](../tests/test_audit_resolution.py); [codebase-audit/render.py](../codebase-audit/render.py)
+- **Evidence**: [tests/test_codebase_audit_runtime.py](../tests/test_codebase_audit_runtime.py); [tests/test_audit_resolution.py](../tests/test_audit_resolution.py); [codebase-audit/render.py](../codebase-audit/render.py), [tests/test_audit_handoff.py](../tests/test_audit_handoff.py)
 - **Technical details**: Generate compact Markdown from persisted evidence, showing original-finding and post-fix verification snapshots separately. Protect handwritten/externally modified output; check the current Revision rendering receipt and resolution evidence before completion. See [Writing and completion](../codebase-audit/references/runtime-interface.en.md#writing-and-completion). v1.13.0 exposes the baseline and available capture time in status and in the registry. Outstanding findings are checked against later verified repairs. v1.13.1 adds explicit handoff from a completed run, with archived artifacts and a stable current report.
 
 </details>

@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+## v1.13.2 — 2026-11-30
+
+### Fixed
+
+- Fixed slow Markdown link scanning during audit handoff previews on technical documents containing backslash escapes. The preview now treats escaped closing brackets as literal text and reports the links that still need migration.
+
 ## v1.13.1 — 2026-11-30
 
 ### Fixed

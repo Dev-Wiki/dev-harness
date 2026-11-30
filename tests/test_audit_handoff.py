@@ -3,8 +3,35 @@ from pathlib import Path
 import subprocess
 from unittest.mock import patch
 import sys
+import unittest
 
 import test_codebase_audit_runtime as fixtures
+
+
+class MarkdownHandoffTests(unittest.TestCase):
+    def test_rewrites_only_document_links_in_technical_notes(self):
+        handoff = fixtures.load_runtime()._sibling("handoff")
+        note = (
+            r'| Windows | ["C:\\Docs\\Reports", "D:\\Projects\\Audit"] | [guide](docs/guide.md) |' "\n"
+            r'[example: type \](Enter) to finish.' "\n"
+            r'![view \] A](<img/a (1).png>) and `[sample](ignore.md)`' "\n"
+            "  [source]: <refs/brief.md> \"title\"\n"
+            '<a HREF="spec.md#part"><img src=\'chart.png\'></a>\n'
+            "```text\n[sample](example.md)\n```\n"
+        )
+        seen = []
+
+        def relocate(href, line):
+            seen.append((line, href))
+            return "archive/" + href
+
+        output = handoff.rewrite_links(note.encode(), relocate).decode()
+        links = [(1, "docs/guide.md"), (3, "img/a (1).png"), (4, "refs/brief.md"),
+                 (5, "spec.md#part"), (5, "chart.png")]
+        self.assertCountEqual(seen, links)
+        for _, href in links:
+            note = note.replace(href, "archive/" + href)
+        self.assertEqual(output, note)
 
 
 class AuditHandoffTests(fixtures.GitRepoCase):
