@@ -17,7 +17,7 @@ import sys
 import tempfile
 from collections import Counter
 from datetime import datetime, timezone
-from functools import lru_cache
+from functools import lru_cache, wraps
 from pathlib import Path, PureWindowsPath
 from typing import Any, Mapping, NamedTuple, Sequence
 
@@ -593,6 +593,15 @@ def _state_path(repo: Path, run_id: str) -> Path:
     return path.resolve()
 
 
+def _with_state_lock(method):
+    """Keep each run's read, validation and publication within one critical section."""
+    @wraps(method)
+    def locked(self, *args, **kwargs):
+        with _sibling("handoff").state_lock(self):
+            return method(self, *args, **kwargs)
+    return locked
+
+
 class AuditStateStore:
     """Atomic Git-private state for an audit that can resume in a new session."""
 
@@ -707,7 +716,12 @@ class AuditStateStore:
         self._write(state)
         return state
 
+    @_with_state_lock
     def verify_workspace(self, context_fingerprint: str) -> WorkspaceValidation:
+        return self._verify_workspace(context_fingerprint)
+
+    def _verify_workspace(self, context_fingerprint: str) -> WorkspaceValidation:
+        """Called with the state lock held, since drift persists a STALE revision."""
         state = self.load()
         try:
             return validate_workspace(state["AuditSnapshot"], context_fingerprint)
@@ -795,6 +809,7 @@ class AuditStateStore:
     # Convenient API name matching the CLI command.
     checkpoint = checkpoint_task
 
+    @_with_state_lock
     def checkpoint_cross_module(
         self,
         status: str,
@@ -809,8 +824,7 @@ class AuditStateStore:
             )
         state = self.load()
         self._require_active(state)
-        self.verify_workspace(context_fingerprint)
-        state = self.load()
+        self._verify_workspace(context_fingerprint)
         state["CrossModuleReview"] = {
             "Status": status,
             "Evidence": dict(evidence or {}),
@@ -820,11 +834,11 @@ class AuditStateStore:
         self._write(state)
         return state
 
+    @_with_state_lock
     def complete(self, context_fingerprint: str) -> dict[str, Any]:
         state = self.load()
         self._require_active(state)
-        self.verify_workspace(context_fingerprint)
-        state = self.load()
+        self._verify_workspace(context_fingerprint)
         tasks = state.get("Tasks", {})
         self._validate_resolutions(state)
         if not tasks:
@@ -956,6 +970,7 @@ class AuditStateStore:
                 validate_finding(finding, state["AuditSnapshot"])
                 self._validate_resolution_source(state, finding)
 
+    @_with_state_lock
     def batch(self, payload: Mapping[str, Any], context_fingerprint: str) -> dict[str, Any]:
         """Validate a bounded batch in memory, then publish exactly one revision.
 
@@ -976,9 +991,7 @@ class AuditStateStore:
                 raise StateTransitionError(f"{key} must have unique string IDs")
         state = self.load()
         self._require_active(state)
-        self.verify_workspace(context_fingerprint)
-        state = self.load()
-        self._require_active(state)
+        self._verify_workspace(context_fingerprint)
         for task in payload.get("tasks", []):
             self._apply_task(state, task)
         for finding in payload.get("findings", []):
@@ -993,7 +1006,7 @@ class AuditStateStore:
             state["Document"] = merged
             self._invalidate_cross_module_review(state, "document")
         # No intermediate state has been written. Recheck immediately before publishing.
-        self.verify_workspace(context_fingerprint)
+        self._verify_workspace(context_fingerprint)
         state["Revision"] = int(state.get("Revision", 0)) + 1
         self._write(state)
         return state
@@ -1011,6 +1024,7 @@ class AuditStateStore:
     def handoff(self, successor: str, *, evidence: Sequence[str] = (), apply: bool = False) -> dict[str, Any]:
         return _sibling("handoff").handoff(self, successor, evidence, apply)
 
+    @_with_state_lock
     def render_output(self, context_fingerprint: str) -> dict[str, Any]:
         handoff = _sibling("handoff")
         state = self.load()
@@ -1019,7 +1033,7 @@ class AuditStateStore:
             return self._render_output(context_fingerprint, owner)
 
     def _render_output(self, context_fingerprint: str, owner: Mapping[str, Any]) -> dict[str, Any]:
-        self.verify_workspace(context_fingerprint)
+        self._verify_workspace(context_fingerprint)
         state = self.load()
         if state.get("Status") == "STALE" or state.get("NeedsReverification"):
             raise StateTransitionError("cannot render current conclusions from a stale run")
@@ -1046,7 +1060,7 @@ class AuditStateStore:
                 desired = hashlib.sha256(documents[relative].encode("utf-8")).hexdigest()
                 if digest != desired and digest != hashes.get(relative, owner.get("pointers", {}).get(relative)):
                     raise OutputPathError(f"unmanaged or edited audit output: {relative}; preserve and reconcile it first")
-        self.verify_workspace(context_fingerprint)
+        self._verify_workspace(context_fingerprint)
         changed = []
         for relative, target in zip(documents, paths):
             content = documents[relative].encode("utf-8")
@@ -1071,7 +1085,7 @@ class AuditStateStore:
             hashes[relative] = hashlib.sha256(content).hexdigest()
             # Per-file receipt permits recovery after interruption between documents.
             AuditStateStore(self.repo, receipt_path)._write({"files": hashes})
-        self.verify_workspace(context_fingerprint)
+        self._verify_workspace(context_fingerprint)
         AuditStateStore(self.repo, receipt_path)._write({"files": hashes, "revision": state["Revision"],
             "snapshot": state["AuditSnapshot"]["snapshot_fingerprint"]})
         return {"Status": state["Status"], "Revision": state["Revision"],

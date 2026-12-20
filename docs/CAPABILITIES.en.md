@@ -32,12 +32,12 @@ An existing equivalent capability document is reused. Current implementation and
 
 ## Summary
 
-The source version is maintained in [VERSION](../VERSION). v1.13.2 fixes a timeout in audit handoff previews when scanning Markdown documents with escaped characters. The catalog retains its 36 capability IDs. The table retains the scope of the previous tag for comparison. See the [changelog](../CHANGELOG.en.md#v1132--2026-11-30) for changes and [GitHub Releases](https://github.com/Dev-Wiki/dev-harness/releases) for publication status.
+The source version is maintained in [VERSION](../VERSION). v1.14.0 improves installation rollback, package verification, Context file indexing, and protection against concurrent audit writes. The same 36 capability IDs apply to both versions below. See the [changelog](../CHANGELOG.en.md#v1140--2026-12-20) for changes and [GitHub Releases](https://github.com/Dev-Wiki/dev-harness/releases) for publication status.
 
 | Version scope | Supported | Partially supported | Experimental | Deprecated |
 |---|---:|---:|---:|---:|
-| Current development version (v1.13.2) | 36 | 0 | 0 | 0 |
-| Previous tagged version (v1.13.1) | 36 | 0 | 0 | 0 |
+| Current development version (v1.14.0) | 36 | 0 | 0 | 0 |
+| Previous tagged version (v1.13.2) | 36 | 0 | 0 | 0 |
 
 Pending and removed items are excluded from supported totals. Categories, tasks, pages, and tests are not counted as capabilities.
 
@@ -49,7 +49,7 @@ Pending and removed items are excluded from supported totals. Categories, tasks,
 
 #### Install the engineering assistants you need
 
-Install all or selected engineering assistants so different coding tools can use the same project rules.
+Install all or selected engineering assistants so different coding tools can use the same project rules. The installer prepares the selected skills and their dependencies before replacing the corresponding directories. Unrelated skills remain untouched.
 
 - **Support status**: Supported
 - **Applicability**: Teams using Cursor, Codex, OpenCode, or Antigravity
@@ -61,7 +61,7 @@ Install all or selected engineering assistants so different coding tools can use
 <summary>Technical information and verification evidence</summary>
 
 - **Capability ID**: `INS-001`
-- **Version record**: released: v1.10.0
+- **Version record**: released: v1.10.0. v1.14.0 adds installation rollback.
 - **Engineering conditions**: Python 3; POSIX / Windows wrappers
 - **Verification method**: automated tests + code evidence
 - **Evidence**: [tests/test_install.py](../tests/test_install.py); [install.py](../install.py); [install.bat](../install.bat)
@@ -73,7 +73,7 @@ Install all or selected engineering assistants so different coding tools can use
 
 #### Package and distribute engineering assistants offline
 
-Create a portable package containing the assistants and required resources so colleagues can extract and copy them to install.
+Create a portable package containing the assistants and required resources so colleagues can extract and copy them to install. Packaging builds the portable directory and verifies the versioned ZIP before replacing either artifact. If the build or verification fails, the previous copies remain in place.
 
 - **Support status**: Supported
 - **Applicability**: Teams needing offline installation, centralized distribution, or release-package maintenance
@@ -85,7 +85,7 @@ Create a portable package containing the assistants and required resources so co
 <summary>Technical information and verification evidence</summary>
 
 - **Capability ID**: `INS-002`
-- **Version record**: released: v1.10.0; corrected: v1.11.4; Skill-specific release package: v1.11.8
+- **Version record**: released: v1.10.0; corrected: v1.11.4; Skill-specific release package: v1.11.8. v1.14.0 adds package verification.
 - **Engineering conditions**: Maintainer releases and offline distribution
 - **Verification method**: automated tests + code evidence
 - **Evidence**: [tests/test_install.py](../tests/test_install.py); [install.py](../install.py); [release.py](../release.py)
@@ -137,7 +137,7 @@ Create the project overview, architecture, assistant rules, and verification doc
 <summary>Technical information and verification evidence</summary>
 
 - **Capability ID**: `CTX-002`
-- **Version record**: released: v1.10.0; corrected: v1.11.7
+- **Version record**: released: v1.10.0; corrected: v1.11.7. Since v1.14.0, each scan reuses its file index.
 - **Engineering conditions**: Initial project initialization
 - **Verification method**: automated tests + code evidence
 - **Evidence**: [tests/test_context_cli.py](../tests/test_context_cli.py); [tests/test_context_write_safety.py](../tests/test_context_write_safety.py); [tests/test_install.py](../tests/test_install.py)
@@ -161,7 +161,7 @@ Refresh agreed automatically detected sections after project changes while prese
 <summary>Technical information and verification evidence</summary>
 
 - **Capability ID**: `CTX-003`
-- **Version record**: released: v1.10.0; corrected: v1.11.4, v1.11.7
+- **Version record**: released: v1.10.0; corrected: v1.11.4, v1.11.7. Since v1.14.0, each scan reuses its file index.
 - **Engineering conditions**: Initialized projects with valid fixed-heading structure
 - **Verification method**: automated tests
 - **Evidence**: [tests/test_context_cli.py](../tests/test_context_cli.py); [tests/test_managed_context.py](../tests/test_managed_context.py); [tests/test_context_write_safety.py](../tests/test_context_write_safety.py)
@@ -712,7 +712,7 @@ Persist the audit scope, stage, and problem records so later sessions can contin
 <summary>Technical information and verification evidence</summary>
 
 - **Capability ID**: `AUD-001`
-- **Version record**: released: v1.10.0
+- **Version record**: released: v1.10.0. v1.14.0 adds exclusive state writes.
 - **Engineering conditions**: User-owned or explicitly authorized Git repositories with one documentation root and Canonical Context
 - **Verification method**: runtime tests
 - **Evidence**: [tests/test_codebase_audit_runtime.py](../tests/test_codebase_audit_runtime.py)
@@ -868,7 +868,7 @@ Confirm that the overall report is reachable from the project documentation hub 
 
 #### Persist audit evidence in batches
 
-Persist task results, findings, and document metadata in batches to reduce repetitive entry during long tasks.
+Persist task results, findings, and document metadata in batches to reduce repetitive entry during long tasks. Each run allows one writer at a time. If a lock conflict occurs, wait for the current operation to finish and check progress before retrying.
 
 - **Support status**: Supported
 - **Applicability**: Project audits with many findings and evidence records
@@ -880,7 +880,7 @@ Persist task results, findings, and document metadata in batches to reduce repet
 <summary>Technical information and verification evidence</summary>
 
 - **Capability ID**: `AUD-008`
-- **Version record**: released: v1.11.5
+- **Version record**: released: v1.11.5. v1.14.0 adds concurrent write protection.
 - **Engineering conditions**: Structured audits and long threads; drift and cross-module gates remain enforced
 - **Verification method**: runtime regression tests
 - **Evidence**: [tests/test_codebase_audit_runtime.py](../tests/test_codebase_audit_runtime.py); [codebase-audit/runtime.py](../codebase-audit/runtime.py)

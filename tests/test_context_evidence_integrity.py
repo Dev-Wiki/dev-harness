@@ -6,12 +6,41 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from context.cli import detect_build_bootstrap, generate_context_files, main
+from context.cli import detect_build_bootstrap, detect_build_systems, generate_context_files, main
 from context.evidence import collect_repository_evidence
+from context.repo_walk import iter_walk_files, source_glob, use_source_tree
 from context.semantic import SemanticAnalysisError, load_semantic_analysis
 
 
 class ContextEvidenceIntegrityTests(unittest.TestCase):
+    def test_profile_markers_only_match_direct_children(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp).resolve()
+            files = [repo / "src/package.json", repo / "src/nested.csproj", repo / "a.sln", repo / "yarn.lock"]
+            match = Path.match
+
+            def check_parent(path, pattern):
+                self.assertEqual(path.parent, repo, "root markers must not scan nested source paths")
+                return match(path, pattern)
+
+            with use_source_tree(repo, files), patch.object(Path, "match", check_parent):
+                self.assertEqual(detect_build_systems(repo), ["Yarn", ".NET 解决方案"])
+
+    def test_source_tree_reuses_order_for_walks_and_nested_globs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp).resolve()
+            nested = repo / "src"
+            paths = [repo / "z.pro", nested / "z.pro", nested / "sub/x.pro", nested / "a.pro", repo / "a.pro"]
+            (repo / "unlisted.pro").touch()
+            with patch("context.repo_walk.sorted", wraps=sorted, create=True) as sort, use_source_tree(repo, paths * 2):
+                self.assertEqual(list(iter_walk_files(repo)), sorted(paths))
+                self.assertEqual(list(iter_walk_files(nested)), sorted(paths[1:4]))
+                self.assertEqual(list(source_glob(repo, "*.pro")), [repo / "a.pro", repo / "z.pro"])
+                self.assertEqual(list(source_glob(repo, "*/*.pro")), [nested / "a.pro", nested / "z.pro"])
+                self.assertEqual(list(source_glob(nested, "*.pro")), [nested / "a.pro", nested / "z.pro"])
+                self.assertLessEqual(sort.call_count, 1, "sort the inventory at most once per scan")
+            self.assertEqual(list(source_glob(repo, "*.pro")), [repo / "unlisted.pro"])
+
     def analysis(self, parent, repo, claims=None, lists=None):
         path = parent / "analysis.json"
         path.write_text(json.dumps({

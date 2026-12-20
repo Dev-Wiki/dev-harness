@@ -9,8 +9,10 @@ import os
 import shutil
 import sys
 import tempfile
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Iterator
 
 SCRIPT_DIR = Path(__file__).parent
 
@@ -475,47 +477,67 @@ BUILDERS["dev-harness-git-workflow"] = build_dev_harness_git_workflow
 BUILDERS["dev-harness-codebase-audit"] = build_dev_harness_codebase_audit
 
 
+@contextmanager
+def staged_update(directory: Path, names: list[str]) -> Iterator[Path]:
+    """Build beside the destinations and undo earlier switches if any rename fails."""
+    directory.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=".dev-harness-", dir=directory))
+    backup = staging / ".previous"
+    changed = []
+    cleanup = True
+    try:
+        yield staging
+        backup.mkdir()
+        for name in names:
+            source, target = staging / name, directory / name
+            if not source.exists():
+                raise FileNotFoundError(f"Missing staged output: {source}")
+            if target.is_symlink() or (target.exists() and target.is_dir() != source.is_dir()):
+                raise OSError(f"Cannot replace a link or mismatched target: {target}")
+
+        for name in names:
+            changed.append(name)
+            target = directory / name
+            if target.exists():
+                os.replace(target, backup / name)
+            os.replace(staging / name, target)
+    except BaseException as failure:
+        # An interrupted rollback must never delete the only copy of an old target.
+        cleanup = False
+        errors = []
+        for name in reversed(changed):
+            try:
+                if not (staging / name).exists():
+                    os.replace(directory / name, staging / name)
+                if (backup / name).exists():
+                    os.replace(backup / name, directory / name)
+            except OSError as error:
+                errors.append(f"{name}: {error}")
+        if errors:
+            raise OSError(f"Rollback incomplete, kept {staging}: {', '.join(errors)}") from failure
+        cleanup = True
+        raise
+    finally:
+        if cleanup:
+            remove_existing(staging)
+
+
 def install_bundle_to_root(bundle_root: Path, skills: list[str] | None = None) -> Path:
-    validate_sources()
-
     selected_skills = expand_skills(skills)
-    skills_dir = bundle_root / "skills"
-    skills_dir.mkdir(parents=True, exist_ok=True)
-
-    for skill_name in selected_skills:
-        destination = skills_dir / skill_name
-        remove_existing(destination)
-        BUILDERS[skill_name](skill_name, destination)
+    if skills is None:
+        validate_sources()
+    # A partial install needs only the sources its selected builders actually read.
+    with staged_update(bundle_root / "skills", selected_skills) as staging:
+        for skill_name in selected_skills:
+            BUILDERS[skill_name](skill_name, staging / skill_name)
 
     return bundle_root
 
 
 def export_bundle(out_dir: Path, skills: list[str] | None = None) -> Path:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    bundle_root = out_dir / "bundle"
-    staging_parent = Path(tempfile.mkdtemp(prefix=".dev-harness-export-", dir=out_dir))
-    staging_bundle = staging_parent / "bundle"
-    previous_bundle = staging_parent / "previous-bundle"
-    previous_moved = False
-    try:
-        install_bundle_to_root(staging_bundle, skills)
-        if bundle_root.exists() or bundle_root.is_symlink():
-            os.replace(bundle_root, previous_bundle)
-            previous_moved = True
-        try:
-            os.replace(staging_bundle, bundle_root)
-        except OSError:
-            if previous_moved:
-                os.replace(previous_bundle, bundle_root)
-                previous_moved = False
-            raise
-        if previous_moved:
-            remove_existing(previous_bundle)
-            previous_moved = False
-        return bundle_root
-    finally:
-        if not previous_moved:
-            remove_existing(staging_parent)
+    with staged_update(out_dir, ["bundle"]) as staging:
+        install_bundle_to_root(staging / "bundle", skills)
+    return out_dir / "bundle"
 
 
 def build_parser() -> argparse.ArgumentParser:

@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import shutil
 import sys
 import zipfile
 from pathlib import Path
@@ -111,31 +110,8 @@ for released changes. English usage references are included with their skills.
 """
 
 
-def main() -> None:
-    if not VERSION_FILE.exists():
-        print("ERROR: VERSION 文件不存在", file=sys.stderr)
-        sys.exit(1)
-
-    version = VERSION_FILE.read_text(encoding="utf-8").strip()
-    zip_name = f"dev-harness-v{version}.zip"
-    bundle_dir = DIST_DIR / "bundle"
-    zip_path = DIST_DIR / zip_name
-
-    # 清理上次产物
-    if bundle_dir.exists():
-        shutil.rmtree(bundle_dir)
-    if zip_path.exists():
-        zip_path.unlink()
-
-    DIST_DIR.mkdir(parents=True, exist_ok=True)
-
-    # 调用 install.py 导出 bundle
-    print(f"正在导出 dev-harness v{version} ...")
-    import install as _install
-    _install.export_bundle(DIST_DIR)
-
+def _write_archive(bundle_dir: Path, zip_path: Path, version: str) -> None:
     # 只分发构建好的 Skill 和发布说明，源码由对应版本的源码归档提供。
-    print(f"正在生成 {zip_name} ...")
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for file in sorted(bundle_dir.rglob("*")):
             if file.is_file():
@@ -149,6 +125,28 @@ def main() -> None:
         english_changelog = SCRIPT_DIR / "CHANGELOG.en.md"
         if english_changelog.exists():
             zf.write(english_changelog, "CHANGELOG.en.md")
+
+    with zipfile.ZipFile(zip_path) as zf:
+        damaged = zf.testzip()
+        if damaged is not None:
+            raise zipfile.BadZipFile(f"压缩包校验失败：{damaged}")
+
+
+def main() -> None:
+    if not VERSION_FILE.exists():
+        print("ERROR: VERSION 文件不存在", file=sys.stderr)
+        sys.exit(1)
+
+    import install as _install
+
+    version = VERSION_FILE.read_text(encoding="utf-8").strip()
+    zip_name = f"dev-harness-v{version}.zip"
+    zip_path = DIST_DIR / zip_name
+    with _install.staged_update(DIST_DIR, ["bundle", zip_name]) as staging:
+        print(f"正在导出 dev-harness v{version} ...")
+        bundle_dir = _install.export_bundle(staging)
+        print(f"正在生成 {zip_name} ...")
+        _write_archive(bundle_dir, staging / zip_name, version)
 
     size_kb = zip_path.stat().st_size // 1024
     print(f"\n[ok] {zip_name} ({size_kb} KB)")

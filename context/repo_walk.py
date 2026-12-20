@@ -69,6 +69,8 @@ class SourceTree:
     files: frozenset[Path]
     directories: frozenset[Path]
     git: bool
+    ordered_files: tuple[Path, ...]
+    files_by_directory: dict[Path, list[Path]]
 
 
 _tree: ContextVar[SourceTree | None] = ContextVar("context_source_tree", default=None)
@@ -77,13 +79,18 @@ _tree: ContextVar[SourceTree | None] = ContextVar("context_source_tree", default
 @contextmanager
 def use_source_tree(root: Path, files: list[Path]) -> Iterator[None]:
     """Share one file inventory across the independent project profile detectors."""
+    unique_files = frozenset(files)
+    ordered_files = tuple(sorted(unique_files))
+    files_by_directory: dict[Path, list[Path]] = {}
     directories = {root}
-    for path in files:
+    for path in ordered_files:
         parent = path.parent
+        files_by_directory.setdefault(parent, []).append(path)
         while parent not in directories:
             directories.add(parent)
             parent = parent.parent
-    state = _tree.set(SourceTree(root, frozenset(files), frozenset(directories), _has_git_worktree(root)))
+    state = _tree.set(SourceTree(root, unique_files, frozenset(directories), _has_git_worktree(root),
+                                 ordered_files, files_by_directory))
     try:
         yield
     finally:
@@ -112,9 +119,11 @@ def source_is_dir(path: Path) -> bool:
 def source_glob(root: Path, pattern: str) -> Iterator[Path]:
     tree = _tree.get()
     if tree is not None and root.is_relative_to(tree.root):
-        # The profile markers use non-recursive, root-relative glob patterns.
+        # Most markers only match files directly in the requested directory.
+        if Path(pattern).name == pattern:
+            return (path for path in tree.files_by_directory.get(root, ()) if path.match(pattern))
         absolute_pattern = str(root / pattern)
-        return (path for path in sorted(tree.files) if path.match(absolute_pattern))
+        return (path for path in tree.ordered_files if path.match(absolute_pattern))
     return root.glob(pattern)
 
 
@@ -175,7 +184,10 @@ def iter_walk_files(repo_root: Path) -> Iterator[Path]:
     root = repo_root.resolve()
     tree = _tree.get()
     if tree is not None and root.is_relative_to(tree.root):
-        yield from sorted(path for path in tree.files if path.is_relative_to(root))
+        if root == tree.root:
+            yield from tree.ordered_files
+        else:
+            yield from (path for path in tree.ordered_files if path.is_relative_to(root))
         return
     for path in iter_candidate_files(root):
         if path.is_file() and path.resolve().is_relative_to(root):

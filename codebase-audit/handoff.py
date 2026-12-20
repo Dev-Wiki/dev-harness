@@ -1,6 +1,7 @@
 """Explicit transfer of receipted audit outputs between runs in one documentation root."""
 
 from contextlib import contextmanager
+import errno
 from hashlib import sha256
 import json
 import os
@@ -68,6 +69,11 @@ def output_lock(store, state):
     return file_lock(control_file(store, state, "lock"))
 
 
+def state_lock(store):
+    # Lock a stable sibling, since atomic publication replaces state.json itself.
+    return file_lock(store.path.parent / ".state.lock")
+
+
 def registry_lock(store):
     directory = store.path.parent.parent
     directory.mkdir(parents=True, exist_ok=True)
@@ -87,7 +93,7 @@ def check_run_reservation(store, run, docs):
 def file_lock(path):
     """Portable, process-scoped lock. The kernel releases it when the holder exits."""
     if path.is_symlink():
-        raise ValueError("invalid output lock")
+        raise ValueError("invalid audit lock")
     with path.open("a+b") as lock:
         if os.name == "nt":
             import msvcrt
@@ -96,10 +102,16 @@ def file_lock(path):
                 lock.write(b"\0")
                 lock.flush()
             lock.seek(0)
-            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            if os.name == "nt":
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            if error.errno != (errno.EACCES if os.name == "nt" else errno.EWOULDBLOCK):
+                raise
+            raise BlockingIOError(errno.EAGAIN, "audit lock busy, retry after the current operation", path) from error
         yield
 
 
@@ -294,11 +306,13 @@ def inbound_links(repo, audit_root, archived, owned):
 
 
 def handoff(store, successor, evidence, apply):
-    state = store.load()
     if not apply:
-        return transfer(store, state, successor, evidence, False)
-    with registry_lock(store), output_lock(store, state):
-        return transfer(store, store.load(), successor, evidence, True)
+        return transfer(store, store.load(), successor, evidence, False)
+    # Keep the same lock order as initialization and rendering.
+    with registry_lock(store), state_lock(store):
+        state = store.load()
+        with output_lock(store, state):
+            return transfer(store, state, successor, evidence, True)
 
 
 def clear_originals(backup_root, hashes):

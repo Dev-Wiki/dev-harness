@@ -23,7 +23,7 @@ python <runtime> validate-outputs --repo <repo> --run-id <run> --input <paths.js
 - `validate-outputs` accepts a valid JSON array such as `["Dashboard.md", "Report.md"]`. Paths are relative to the **audit root**, without a `docs/audit/` prefix. Validate the whole set in one process, never one process per path. `render-output` already validates every output it generates; do not validate that same set individually again.
 - Revalidate when code, Context, or HEAD changes between state batches. Reusing an old `<fp>` is not Context recomputation.
 - Read a batch summary after its synchronous call completes. If the tool returns running, wait for completion; a yield is not success.
-- Keep a single state writer per run. Batch prevents partial publication when that batch fails validation; it does not provide multiprocess transactions or state locking.
+- Each run allows one writer at a time. If a command reports `lock busy` and exits with code 2, wait for the current operation to finish. Check the latest progress with `status --summary` and retry only the updates still needed. Leave the lock file in place.
 
 ## Data contract
 

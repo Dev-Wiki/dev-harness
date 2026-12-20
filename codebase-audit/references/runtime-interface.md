@@ -23,7 +23,7 @@ python <runtime> validate-outputs --repo <repo> --run-id <run> --input <paths.js
 - `validate-outputs` 输入为合法 JSON 数组，例如 `["Dashboard.md", "Report.md"]`，路径相对于 **audit 根**，不带 `docs/audit/` 前缀。一个进程校验整组，禁止每个路径起一个进程。`render-output` 已校验其全部输出，无需再逐个验证同一组路径。
 - 两个状态批次之间发生代码、Context 或 HEAD 变化时重新核验；不要重复使用旧 `<fp>` 来冒充 Context 重算。
 - 批次调用同步完成后读取摘要。工具返回 running 时等待其 completion；不能把 yield 视为成功。
-- 同一运行保持单个状态写入方；batch 保证该批校验失败不部分发布，不提供多进程并发事务或状态锁。
+- 同一轮审计一次只允许一个写入方。若命令提示 `lock busy` 并以退出码 2 结束，等当前操作完成后用 `status --summary` 核对最新进度，再重试仍需提交的更新。不要删除锁文件。
 
 ## 数据约定
 

@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -20,6 +21,138 @@ import install
 
 
 class InstallBundleTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "posix", "POSIX shell wrappers")
+    def test_shell_wrappers_are_executable(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        for wrapper in ("install.sh", "release.sh"):
+            self.assertTrue(os.access(root / wrapper, os.X_OK), wrapper)
+        version = subprocess.check_output(["./install.sh", "--version"], cwd=root, text=True)
+        self.assertEqual(version.strip(), f"dev-harness {install.VERSION}")
+
+    def test_selected_install_does_not_require_or_replace_unrelated_skills(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            other = root / "skills/dev-harness-commands/local.txt"
+            other.parent.mkdir(parents=True)
+            other.write_bytes(b"local")
+            previous = root / "skills/dev-harness-retro/obsolete"
+            previous.parent.mkdir()
+            previous.write_bytes(b"old")
+            with patch.dict(SKILL_SOURCES, {"dev-harness-commands": root / "missing"}):
+                install_bundle_to_root(root, ["dev-harness-retro"])
+            self.assertTrue((root / "skills/dev-harness-retro/SKILL.md").is_file())
+            self.assertFalse(previous.exists())
+            self.assertEqual(other.read_bytes(), b"local")
+
+    def test_failed_dependency_copy_keeps_both_previous_installations(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            selected = ["dev-harness-auto-fix", "dev-harness-git-workflow"]
+            for name in selected:
+                previous = root / "skills" / name
+                previous.mkdir(parents=True)
+                (previous / "old").write_bytes(b"previous")
+            copy = shutil.copy2
+
+            def fail_dependency(source, target):
+                if source.parent == install.GIT_WORKFLOW_TEMPLATE_DIR:
+                    raise OSError("dependency copy failed")
+                return copy(source, target)
+
+            with patch.object(install.shutil, "copy2", side_effect=fail_dependency):
+                with self.assertRaisesRegex(OSError, "dependency copy failed"):
+                    install_bundle_to_root(root, selected[:1])
+            self.assertEqual({path.name for path in (root / "skills").iterdir()}, set(selected))
+            for name in selected:
+                self.assertEqual((root / "skills" / name / "old").read_bytes(), b"previous")
+
+    def test_failed_install_switch_restores_old_and_removes_new_skills(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            skills = root / "skills"
+            selected = ["dev-harness-retro", "dev-harness-auto-fix", "dev-harness-git-workflow"]
+            for name in selected[1:]:
+                (skills / name).mkdir(parents=True)
+                (skills / name / "old").write_bytes(b"previous")
+            replace = os.replace
+
+            def fail_last(source, target):
+                if target == skills / selected[-1] and (source / "SKILL.md").is_file():
+                    raise OSError("cannot publish dependency")
+                replace(source, target)
+
+            with patch.object(install.os, "replace", side_effect=fail_last):
+                with self.assertRaisesRegex(OSError, "cannot publish dependency"):
+                    install_bundle_to_root(root, selected[:2])
+            self.assertEqual({path.name for path in skills.iterdir()}, set(selected[1:]))
+            for name in selected[1:]:
+                self.assertEqual((skills / name / "old").read_bytes(), b"previous")
+
+    def test_failed_rollback_reports_and_keeps_the_only_backup(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            current = root / "skills/dev-harness-retro"
+            current.mkdir(parents=True)
+            (current / "old").write_bytes(b"previous")
+            replace = os.replace
+
+            def refuse_target(source, target):
+                if target == current:
+                    raise PermissionError("destination unavailable")
+                replace(source, target)
+
+            with patch.object(install.os, "replace", side_effect=refuse_target):
+                with self.assertRaisesRegex(OSError, "Rollback incomplete") as failure:
+                    install_bundle_to_root(root, [current.name])
+            [saved] = root.rglob("old")
+            self.assertEqual(saved.read_bytes(), b"previous")
+            self.assertIn(str(saved.relative_to(current.parent).parts[0]), str(failure.exception))
+
+    def test_export_rejects_symlink_without_changing_target(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            kept = root / "kept"
+            kept.mkdir()
+            (kept / "old").write_bytes(b"previous")
+            try:
+                (root / "bundle").symlink_to(kept, target_is_directory=True)
+            except OSError as error:
+                self.skipTest(f"Cannot create directory link: {error}")
+            with self.assertRaises(OSError):
+                install.export_bundle(root, ["dev-harness-retro"])
+            self.assertTrue((root / "bundle").is_symlink())
+            self.assertEqual((kept / "old").read_bytes(), b"previous")
+            self.assertEqual({p.name for p in root.iterdir()}, {"bundle", "kept"})
+
+    def test_failed_release_keeps_bundle_and_archive_together(self) -> None:
+        for phase in ("export", "zip", "validation", "publish"):
+            with self.subTest(phase=phase), tempfile.TemporaryDirectory() as tmp:
+                dist = Path(tmp)
+                previous = dist / "bundle/old"
+                previous.parent.mkdir()
+                previous.write_bytes(b"previous")
+                archive = dist / f"dev-harness-v{install.VERSION}.zip"
+                archive.write_bytes(b"previous zip")
+                replace = os.replace
+
+                def fail_archive(source, target):
+                    if target == archive and source.read_bytes() != b"previous zip":
+                        raise OSError("publish")
+                    replace(source, target)
+
+                failure = {
+                    "export": patch.object(install, "export_bundle", side_effect=OSError("export")),
+                    "zip": patch.object(zipfile.ZipFile, "write", side_effect=OSError("zip")),
+                    "validation": patch.object(zipfile.ZipFile, "testzip", return_value="validation"),
+                    "publish": patch.object(install.os, "replace", side_effect=fail_archive),
+                }[phase]
+                with patch.object(release, "DIST_DIR", dist), failure:
+                    with self.assertRaisesRegex((OSError, zipfile.BadZipFile), phase):
+                        release.main()
+                self.assertEqual(previous.read_bytes(), b"previous")
+                self.assertEqual(archive.read_bytes(), b"previous zip")
+                self.assertEqual({p.name for p in dist.iterdir()}, {"bundle", archive.name})
+
     def test_failed_export_preserves_previous_bundle(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

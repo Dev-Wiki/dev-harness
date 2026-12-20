@@ -32,12 +32,12 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 
 ## 汇总
 
-当前源码版本由 [VERSION](../VERSION) 维护。v1.13.2 修复了审计交接预览在扫描含转义字符的 Markdown 文档时可能超时的问题，沿用原有 36 个功能 ID。下表保留上一标签的功能范围供比较。版本内容见[变更日志](../CHANGELOG.md#v1132--2026-11-30)，发行状态见 [GitHub Releases](https://github.com/Dev-Wiki/dev-harness/releases)。
+当前源码版本由 [VERSION](../VERSION) 维护。v1.14.0 改进了安装回滚、打包校验、Context 文件索引和审计并发写入保护，沿用原有 36 个功能 ID。下表保留上一标签的功能范围供比较。版本内容见[变更日志](../CHANGELOG.md#v1140--2026-12-20)，发行状态见 [GitHub Releases](https://github.com/Dev-Wiki/dev-harness/releases)。
 
 | 版本范围 | 已支持 | 部分支持 | 试验性 | 已弃用 |
 |---|---:|---:|---:|---:|
-| 当前开发版本（v1.13.2） | 36 | 0 | 0 | 0 |
-| 上一标签范围（v1.13.1） | 36 | 0 | 0 | 0 |
+| 当前开发版本（v1.14.0） | 36 | 0 | 0 | 0 |
+| 上一标签范围（v1.13.2） | 36 | 0 | 0 | 0 |
 
 待确认和已移除项不计入已支持数量。分类、任务、页面和测试数量不作为功能数量。
 
@@ -49,7 +49,7 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 
 #### 安装需要的工程助手
 
-选择安装全部或部分工程助手，让不同编码工具使用同一套项目规则。
+选择安装全部或部分工程助手，让不同编码工具使用同一套项目规则。安装器先准备选中的助手及其依赖，再替换对应目录。其他助手保持原样。
 
 - **支持状态**：已支持
 - **适用范围**：使用 Cursor、Codex、OpenCode 或 Antigravity 的团队
@@ -61,7 +61,7 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 <summary>技术信息与验证证据</summary>
 
 - **功能 ID**：`INS-001`
-- **版本记录**：已发布：v1.10.0
+- **版本记录**：已发布：v1.10.0。v1.14.0 新增安装回滚。
 - **工程条件**：Python 3；POSIX / Windows wrapper
 - **验证方式**：自动化测试 + 代码证据
 - **证据**：[tests/test_install.py](../tests/test_install.py)；[install.py](../install.py)；[install.bat](../install.bat)
@@ -73,7 +73,7 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 
 #### 打包并离线分发工程助手
 
-把工程助手及所需资源打成便携包，供同事解压复制安装。
+把工程助手及所需资源打成便携包，供同事解压复制安装。打包脚本先生成便携目录并校验版本 ZIP。构建或校验失败时，上次的目录和 ZIP 保持原样。
 
 - **支持状态**：已支持
 - **适用范围**：需要离线安装、统一分发或维护发布包的团队
@@ -85,7 +85,7 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 <summary>技术信息与验证证据</summary>
 
 - **功能 ID**：`INS-002`
-- **版本记录**：已发布：v1.10.0；修正：v1.11.4；Skill 专用发布包：v1.11.8
+- **版本记录**：已发布：v1.10.0；修正：v1.11.4；Skill 专用发布包：v1.11.8。v1.14.0 新增打包校验。
 - **工程条件**：维护者发布与离线分发
 - **验证方式**：自动化测试 + 代码证据
 - **证据**：[tests/test_install.py](../tests/test_install.py)；[install.py](../install.py)；[release.py](../release.py)
@@ -137,7 +137,7 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 <summary>技术信息与验证证据</summary>
 
 - **功能 ID**：`CTX-002`
-- **版本记录**：已发布：v1.10.0；修正：v1.11.7
+- **版本记录**：已发布：v1.10.0；修正：v1.11.7。v1.14.0 开始在同一次扫描中复用文件索引。
 - **工程条件**：首次初始化项目
 - **验证方式**：自动化测试 + 代码证据
 - **证据**：[tests/test_context_cli.py](../tests/test_context_cli.py)；[tests/test_context_write_safety.py](../tests/test_context_write_safety.py)；[tests/test_install.py](../tests/test_install.py)
@@ -161,7 +161,7 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 <summary>技术信息与验证证据</summary>
 
 - **功能 ID**：`CTX-003`
-- **版本记录**：已发布：v1.10.0；修正：v1.11.4、v1.11.7
+- **版本记录**：已发布：v1.10.0；修正：v1.11.4、v1.11.7。v1.14.0 开始在同一次扫描中复用文件索引。
 - **工程条件**：固定标题结构有效的已初始化项目
 - **验证方式**：自动化测试
 - **证据**：[tests/test_context_cli.py](../tests/test_context_cli.py)；[tests/test_managed_context.py](../tests/test_managed_context.py)；[tests/test_context_write_safety.py](../tests/test_context_write_safety.py)
@@ -712,7 +712,7 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 <summary>技术信息与验证证据</summary>
 
 - **功能 ID**：`AUD-001`
-- **版本记录**：已发布：v1.10.0
+- **版本记录**：已发布：v1.10.0。v1.14.0 新增状态写入互斥。
 - **工程条件**：用户拥有或明确授权的 Git 仓库，已有唯一 docs root 与 Canonical Context
 - **验证方式**：运行时测试
 - **证据**：[tests/test_codebase_audit_runtime.py](../tests/test_codebase_audit_runtime.py)
@@ -868,7 +868,7 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 
 #### 批量保存检查证据
 
-把任务结果、问题和文档信息批量保存，减少长任务反复录入。
+把任务结果、问题和文档信息批量保存，减少长任务反复录入。同一轮审计一次只允许一个写入方。遇到锁冲突时，等当前操作结束并核对进度后再重试。
 
 - **支持状态**：已支持
 - **适用范围**：问题和证据较多的项目检查
@@ -880,7 +880,7 @@ dev-harness 帮助团队统一项目规则、安排开发任务、验证交付�
 <summary>技术信息与验证证据</summary>
 
 - **功能 ID**：`AUD-008`
-- **版本记录**：已发布：v1.11.5
+- **版本记录**：已发布：v1.11.5。v1.14.0 新增并发写入保护。
 - **工程条件**：结构化审计与长线程；保留漂移和跨模块门禁
 - **验证方式**：运行时回归测试
 - **证据**：[tests/test_codebase_audit_runtime.py](../tests/test_codebase_audit_runtime.py)；[codebase-audit/runtime.py](../codebase-audit/runtime.py)

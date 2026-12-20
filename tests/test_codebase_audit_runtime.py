@@ -462,7 +462,7 @@ class BatchAndRenderingTests(GitRepoCase):
             store.batch(invalid, "ctx-1")
         self.assertEqual(store.path.read_bytes(), initial)
         invalid["findings"].pop()
-        with patch.object(store, "verify_workspace", wraps=store.verify_workspace) as guard:
+        with patch.object(self.runtime, "validate_workspace", wraps=self.runtime.validate_workspace) as guard:
             result = store.batch(invalid, "ctx-1")
         self.assertEqual(guard.call_count, 2)
         self.assertEqual(result["Revision"], 1)
@@ -471,6 +471,59 @@ class BatchAndRenderingTests(GitRepoCase):
         store.checkpoint_cross_module("completed", "ctx-1", {"boundary": "checked"})
         store.batch({"findings": [{"id": "AUD-001", "summary": "updated"}]}, "ctx-1")
         self.assertEqual(store.load()["CrossModuleReview"]["Status"], "pending")
+
+    def test_concurrent_cli_batch_reports_conflict_and_retry_keeps_both_tasks(self):
+        store = self.init_store()
+        write = store._write
+
+        def second_batch():
+            return subprocess.run(
+                [sys.executable, str(RUNTIME_PATH), "batch", "--repo", str(self.repo),
+                 "--run-id", "audit-1", "--context-fingerprint", "ctx-1"],
+                input=json.dumps({"tasks": [{"task_id": "A02", "status": "completed"}]}),
+                capture_output=True, text=True, timeout=10,
+            )
+
+        def overlap(state):
+            # Start the other process after the first reader prepared its new revision.
+            conflict = second_batch()
+            self.assertEqual(conflict.returncode, 2, conflict.stdout)
+            self.assertIn("lock busy", conflict.stderr)
+            write(state)
+
+        with patch.object(store, "_write", side_effect=overlap):
+            first = store.checkpoint_task("A01", "completed", "ctx-1")
+        self.assertEqual(first["Revision"], 1)
+        retry = second_batch()
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        saved = store.load()
+        self.assertEqual(saved["Revision"], 2)
+        self.assertEqual(set(saved["Tasks"]), {"A01", "A02"})
+
+    def test_render_excludes_competing_state_changes_only_for_its_run(self):
+        store = self.init_store()
+        store.batch(self.document_batch(), "ctx-1")
+        peer = self.runtime.AuditStateStore.open(self.repo, "audit-1")
+        other = self.init_store("other")
+        renderer = self.runtime._sibling("render")
+        render = renderer.render_documents
+
+        def overlap(state):
+            self.assertEqual(peer.status()["Revision"], state["Revision"])
+            with self.assertRaisesRegex(BlockingIOError, "lock busy"):
+                peer.verify_workspace("changed-context")
+            with self.assertRaisesRegex(BlockingIOError, "lock busy"):
+                peer.checkpoint_cross_module("completed", "ctx-1", {"checked": True})
+            with self.assertRaisesRegex(BlockingIOError, "lock busy"):
+                peer.complete("ctx-1")
+            other.checkpoint_task("B01", "pending", "ctx-1")
+            return render(state)
+
+        with patch.object(renderer, "render_documents", side_effect=overlap):
+            result = store.render_output("ctx-1")
+        self.assertEqual(result["Revision"], 1)
+        self.assertEqual(store.load()["Status"], "ACTIVE")
+        self.assertIn("B01", other.load()["Tasks"])
 
     def test_batch_duplicate_and_context_drift_rejected(self):
         store = self.init_store()

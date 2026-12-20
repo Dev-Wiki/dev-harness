@@ -4,6 +4,19 @@
 
 ## Unreleased
 
+## v1.14.0 — 2026-12-20
+
+### Changed
+
+- Context reuses the sorted file inventory when creating or refreshing project documents. It checks only top-level files for build markers at the repository root.
+
+### Fixed
+
+- Codebase Audit locks writes to each run to prevent concurrent updates from overwriting task progress. If you see `lock busy`, wait for the current operation to finish and check progress before retrying.
+- Selective installation reads only the requested skills and their dependencies. The installer stages all files before replacing older copies and attempts to roll back failed replacements. If rollback fails, it keeps the backup and reports its location.
+- Packaging builds the portable directory and verifies the versioned ZIP before replacing either artifact. Build or verification failures leave the previous directory and ZIP intact.
+- Git checkouts now preserve executable permissions for `./install.sh` and `./release.sh` on macOS and Linux.
+
 ## v1.13.2 — 2026-11-30
 
 ### Fixed

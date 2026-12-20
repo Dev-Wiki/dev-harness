@@ -140,8 +140,7 @@ def detect_build_systems(repo_root: Path) -> list[str]:
         ("*.csproj", ".NET 项目"),
     ]
     for pattern, label in file_markers:
-        matches = list(source_glob(repo_root, pattern))
-        if matches and label not in build_systems:
+        if label not in build_systems and any(source_glob(repo_root, pattern)):
             build_systems.append(label)
     return build_systems
 

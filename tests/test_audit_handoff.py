@@ -157,6 +157,8 @@ class AuditHandoffTests(fixtures.GitRepoCase):
 
     def test_concurrent_lock_and_incompatible_volume_leave_outputs_in_place(self):
         handoff = self.runtime._sibling("handoff")
+        with handoff.state_lock(self.old), self.assertRaisesRegex(BlockingIOError, "lock busy"):
+            self.old.handoff("second", apply=True)
         with handoff.output_lock(self.old, self.old.load()), self.assertRaises(OSError):
             self.old.handoff("second", apply=True)
         original_stat = Path.stat

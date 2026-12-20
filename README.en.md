@@ -124,6 +124,8 @@ For upgrades, preserve your custom changes before replacing the corresponding sk
 
 Keep each skill's runtime scripts, templates, and references together. The scripts for Context, Planning, Auto Fix, Codebase Audit, and the Docs retention preview use Python 3. Working-tree operations also require Git. New release packages include standalone installation instructions in `README.md` and `README.en.md`. Earlier packages may have Chinese instructions only; these copy-install steps also apply to them. Source code and maintenance documentation are provided by the corresponding source archive.
 
+v1.14.0 speeds up build system detection in large projects and prevents concurrent audit updates from overwriting progress. The installer can roll back failed replacements, and packaging verifies the new ZIP before replacing previous artifacts. See the [changelog](CHANGELOG.en.md#v1140--2026-12-20).
+
 v1.13.2 fixes a timeout that could occur when audit handoff previews scanned Markdown documents containing escaped characters. [Changelog](CHANGELOG.en.md#v1132--2026-11-30)
 
 v1.13.1 adds [handoff between completed audit runs and their successors](codebase-audit/references/runtime-interface.en.md), [historical task-ID checks](planning/references/runtime-handoff.en.md), and a [read-only retention preview](dev-harness-docs/references/information-architecture.en.md#retention-preview).
